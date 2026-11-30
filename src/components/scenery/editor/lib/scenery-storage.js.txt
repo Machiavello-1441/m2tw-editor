@@ -18,19 +18,41 @@
     window.dispatchEvent(new CustomEvent('scenery-saved',{detail:result}));return result;
   };
   function invisible(){return SceneryCAS.encode([{name:'invisible',pos:new Float32Array(9),nrm:new Float32Array([0,1,0,0,1,0,0,1,0]),uv:new Float32Array(6),idx:new Uint16Array([0,1,2]),material:-1}],[]);}
+  // Native CAS textures must stay in the model's local textures folder. The
+  // browser resolved ../_materials references that the game rendered as black.
+  // Reuse existing matching files and stable short names; do not grow a new
+  // texture set on every export or change the artist's model/UV coordinates.
+  function texturePackager(root,base){
+    const files=new Map(),cache=new Map(),folder=base+'/textures';let local;
+    async function candidates(){
+      if(!local)local=(async()=>{
+        const dir=J(root,folder);if(!await host.exists(dir))return [];
+        const entries=(await host.list(dir)).filter(e=>!e.isDir&&/^[a-z0-9_-]{1,40}\.tga(?:\.dds)?$/i.test(e.name)).sort((a,b)=>a.name.localeCompare(b.name));
+        const stats=await host.statMany(entries.map(e=>J(dir,e.name)));return entries.map((e,i)=>({...e,stat:stats[i],path:J(dir,e.name)}));
+      })();return local;
+    }
+    async function texture(data){
+      const digest=await hash(data);if(cache.has(digest))return cache.get(digest);
+      const dds=data.length>=4&&data[0]===68&&data[1]===68&&data[2]===83&&data[3]===32;
+      let stem='t_'+digest.slice(0,24);
+      for(const e of await candidates())if(e.name.toLowerCase().endsWith('.tga.dds')===dds&&e.stat?.size===data.length&&SceneryPerformance.same(await host.read(e.path),data)){stem=e.name.replace(/\.tga(?:\.dds)?$/i,'');break;}
+      const packaged=SceneryCAS.packageTexture(stem,data);
+      for(const f of packaged.files)files.set(folder+'/'+f.name,{path:J(root,folder,f.name),data:f.data});
+      const ref='textures\\'+packaged.reference;cache.set(digest,ref);return ref;
+    }
+    return {texture,files};
+  }
   async function exportDesign(design,{root,componentObjects,project}){
     const old=project.exports?.[SceneryProject.key(design.site)]?.record;
     const prefix='data/models_strat/custom_sites/';
     const campaign=window.Portable?.campaignSlug()||'campaign';
     const prior=old?.primary?.replace(/\\/g,'/');
     const base=prior?.startsWith(prefix)&&!prior.includes('/../')?prior.slice(0,prior.lastIndexOf('/')):prefix+campaign+'/'+design.site.kind+'_'+design.site.x+'_'+design.site.y;
-    const files=new Map(),textureCache=new Map(),slots={},usedNames=new Set();
+    const packager=texturePackager(root,base),files=packager.files,textureCache=new Map(),slots={},usedNames=new Set();
     const add=(rel,data)=>files.set(rel,{path:J(root,rel),data});
     async function texture(id,data){
       if(textureCache.has(id))return textureCache.get(id);
-      const digest=await hash(data),packaged=SceneryCAS.packageTexture(digest,data),folder=prefix+'_materials';
-      for(const f of packaged.files)add(folder+'/'+f.name,f.data);
-      const ref=relative(base,folder+'/'+packaged.reference).replace(/\//g,'\\');textureCache.set(id,ref);return ref;
+      const ref=await packager.texture(data);textureCache.set(id,ref);return ref;
     }
     for(const slot of ['primary','secondary']){
       const objects=[],materials=[],materialIds=new Map();let header=null,symbol=false;
@@ -56,7 +78,7 @@
       slots[slot]=previous?.startsWith(base+'/')&&!previous.includes('_invisible')?previous:base+'/'+slot+'.cas';
       add(slots[slot],SceneryCAS.encode(objects,materials,header));
     }
-    return {files:[...files.values()],record:{...design.site,name:design.name,...slots,assets:[...files.keys()].sort(),storageVersion:1}};
+    return {files:[...files.values()],record:{...design.site,name:design.name,...slots,assets:[...files.keys()].sort(),storageVersion:2}};
   }
-  window.SceneryStorage={exportDesign,hash,relative,clean};
+  window.SceneryStorage={exportDesign,texturePackager,hash,relative,clean};
 })();
