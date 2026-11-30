@@ -1,17 +1,14 @@
-/** Match the settlement editor: a faction's first settlement is its capital. */
-export default function autoVictoryConditions({ winConditions, factionNames = [], settlements = [], longMultiplier = 5, shortMultiplier = 3 }) {
-  const ownership = new Map();
-  for (const settlement of settlements) {
-    if (!settlement.faction) continue;
-    const owned = ownership.get(settlement.faction);
-    if (owned) owned.count++;
-    else ownership.set(settlement.faction, { count: 1, capital: settlement.region });
-  }
+import victorySettlementCounts from '@/components/map/victorySettlementCounts';
+
+/** Keep the faction's own first settlement as its capital, even when subjects are included. */
+export default function autoVictoryConditions({ winConditions, factionNames = [], settlements = [], relationships = [], includeDependents = true, longMultiplier = 5, shortMultiplier = 3 }) {
   const updated = { ...winConditions };
-  const factions = new Set([...factionNames, ...Object.keys(updated), ...ownership.keys()]);
-  for (const faction of factions) {
+  const counts = victorySettlementCounts({
+    settlements, relationships, includeDependents,
+    factionNames: [...factionNames, ...Object.keys(updated)],
+  });
+  for (const [faction, { total: count, capital }] of counts) {
     const current = updated[faction] || {};
-    const { count = 0, capital } = ownership.get(faction) || {};
     updated[faction] = {
       ...current,
       takeRegions: count * longMultiplier,
