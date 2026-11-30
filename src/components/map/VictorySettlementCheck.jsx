@@ -9,7 +9,7 @@ export default function VictorySettlementCheck({ winConditions, counts, includeD
     <div className="space-y-1 text-[10px]" aria-live="polite">
       {warnings.length > 0 ? (
         <p role="status" className="text-destructive">
-          {warnings.length} faction{warnings.length === 1 ? '' : 's'} already meet a settlement target at campaign start.
+          {warnings.length} faction{warnings.length === 1 ? ' already meets' : 's already meet'} a settlement target at campaign start.
           {' '}Raise the marked targets above their starting count.
         </p>
       ) : <p className="text-muted-foreground">{rows.length ? 'All settlement targets exceed their starting counts.' : 'Load victory conditions to check the targets.'}</p>}
