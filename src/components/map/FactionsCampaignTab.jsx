@@ -614,6 +614,7 @@ export default function FactionsCampaignTab({
               onWinConditionsChange={onWinConditionsChange}
               factionNames={allFactionNames}
               settlements={settlements}
+              relationships={stratData.factionRelationships || []}
             />
             <WinConditionsEditor
               winConditions={winConditions}
