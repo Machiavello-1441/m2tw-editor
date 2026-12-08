@@ -7,6 +7,7 @@ import CampaignMapLocate from '@/components/map/CampaignMapLocate';
 import observePaintCanvasSize from '@/components/map/observePaintCanvasSize';
 import TgaBitmapOverlay from '@/components/map/TgaBitmapOverlay';
 import PoliticalBorderLines from '@/components/map/PoliticalBorderLines';
+import CoastlineVectorOverlay from '@/components/map/CoastlineVectorOverlay';
 import 'leaflet/dist/leaflet.css';
 
 const DRAW_ORDER = ['heights', 'ground', 'climates', 'regions', 'features', 'fog'];
@@ -90,7 +91,7 @@ function MapSyncHandler({ onTransformChange, jumpRef, osmBbox }) {
 function PaintCanvas({
   layers, paintState, onPaint, onPaintStart, onPaintEnd, osmBbox,
   onRegionClick, showTooltip, regionsData, settlementNames,
-  showPixelGrid,
+  showPixelGrid, coastDraw,
 }) {
   const map = useMap();
   const canvasRef = useRef(null);
@@ -103,6 +104,15 @@ function PaintCanvas({
   const drawCanvasRef = useRef(null);   // always-latest drawCanvas for map event handlers
   const [probe, setProbe] = useState(null);
   const { w: mapW, h: mapH } = getMapSize(layers);
+  const nodeDrag = useRef(null);
+
+  // Container position of a drawn coastline node (fractional map coordinates).
+  const nodeContainerPoint = useCallback((fx, fy) => {
+    if (!osmBbox) return null;
+    const swC = map.latLngToContainerPoint([osmBbox.south, osmBbox.west]);
+    const neC = map.latLngToContainerPoint([osmBbox.north, osmBbox.east]);
+    return { x: swC.x + fx * (neC.x - swC.x), y: neC.y + fy * (swC.y - neC.y) };
+  }, [map, osmBbox]);
 
   // Dimensions to use for the grid and cursor preview:
   // when painting, use the active layer's own dimensions;
@@ -216,6 +226,24 @@ function PaintCanvas({
       }
     }
 
+    // ── Coastline drawing: rubber band from the last node to the cursor ────
+    if (coastDraw?.active && coastDraw.points?.length) {
+      const last = coastDraw.points[coastDraw.points.length - 1];
+      const from = nodeContainerPoint(last.fx, last.fy);
+      const curPos = cursorPosRef.current;
+      if (from && curPos) {
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        ctx.strokeStyle = 'rgba(34,211,238,0.9)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(from.x, from.y);
+        ctx.lineTo(baseX + curPos.fracX * imageW, baseY + curPos.fracY * imageH);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
     // ── Cursor / brush preview ─────────────────────────────────────────────
     const cur = cursorPosRef.current;
     if (cur && paintState?.active && paintState.tool === 'pencil') {
@@ -257,7 +285,7 @@ function PaintCanvas({
       ctx.stroke();
       ctx.restore();
     }
-  }, [map, osmBbox, mapW, mapH, showPixelGrid, paintState, getGridDims]);
+  }, [map, osmBbox, mapW, mapH, showPixelGrid, paintState, getGridDims, coastDraw, nodeContainerPoint]);
   drawCanvasRef.current = drawCanvas;
 
   // Redraw canvas whenever relevant state changes
@@ -308,6 +336,22 @@ function PaintCanvas({
     if (e.button !== 0) return;
     didDrag.current = false;
     lastMouse.current = { x: e.clientX, y: e.clientY };
+    // Coastline drawing: grab an existing node when the click lands on one
+    if (coastDraw?.active) {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      if (rect) {
+        const sx = e.clientX - rect.left, sy = e.clientY - rect.top;
+        let hit = -1, best = 12;
+        (coastDraw.points || []).forEach((p, i) => {
+          const c = nodeContainerPoint(p.fx, p.fy);
+          if (!c) return;
+          const dd = Math.hypot(c.x - sx, c.y - sy);
+          if (dd < best) { best = dd; hit = i; }
+        });
+        if (hit >= 0) { nodeDrag.current = hit; map.dragging.disable(); }
+      }
+      return;
+    }
     if (paintState?.active) {
       onPaintStart?.();
       isPainting.current = true;
@@ -317,7 +361,7 @@ function PaintCanvas({
       else if (paintState.tool === 'spray') doPaint(e.clientX, e.clientY, 'spray');
       else doPaint(e.clientX, e.clientY, 'pencil');
     }
-  }, [paintState, doPaint, map, onPaintStart]);
+  }, [paintState, doPaint, map, onPaintStart, coastDraw, nodeContainerPoint]);
 
   const handleMouseMove = useCallback((e) => {
     const dx = e.clientX - lastMouse.current.x, dy = e.clientY - lastMouse.current.y;
@@ -329,6 +373,19 @@ function PaintCanvas({
 
     // Update cursor preview position (store fracs so drawCanvas uses active layer dims)
     cursorPosRef.current = pos && pos.fracX >= 0 && pos.fracX <= 1 && pos.fracY >= 0 && pos.fracY <= 1 ? pos : null;
+
+    // ── Coastline drawing: move a grabbed node, else just show the rubber band
+    if (coastDraw?.active) {
+      if (nodeDrag.current != null && pos) {
+        coastDraw.onMovePoint?.(nodeDrag.current, {
+          fx: Math.min(1, Math.max(0, pos.fracX)),
+          fy: Math.min(1, Math.max(0, pos.fracY)),
+        });
+      }
+      if (showTooltip) setProbe(null);
+      drawCanvas();
+      return;
+    }
 
     // Throttle paint calls via RAF
     if (isPainting.current && paintState?.active && (paintState.tool === 'pencil' || paintState.tool === 'spray')) {
@@ -366,7 +423,7 @@ function PaintCanvas({
     } else if (showTooltip) {
       setProbe(null);
     }
-  }, [paintState, doPaint, drawCanvas, screenToMapPx, layers, mapW, mapH, osmBbox, showTooltip]);
+  }, [paintState, doPaint, drawCanvas, screenToMapPx, layers, mapW, mapH, osmBbox, showTooltip, coastDraw]);
 
   const finishPaint = useCallback(() => {
     if (!isPainting.current) return;
@@ -381,6 +438,22 @@ function PaintCanvas({
   }, [map, doPaint, paintState, onPaintEnd]);
 
   const handleMouseUp = useCallback((e) => {
+    if (nodeDrag.current != null) {
+      nodeDrag.current = null;
+      map.dragging.enable();
+      didDrag.current = false;
+      return;
+    }
+    if (coastDraw?.active) {
+      if (!didDrag.current) {
+        const pos = screenToMapPx(e.clientX, e.clientY);
+        if (pos && pos.fracX >= 0 && pos.fracX <= 1 && pos.fracY >= 0 && pos.fracY <= 1) {
+          coastDraw.onAddPoint?.({ fx: pos.fracX, fy: pos.fracY });
+        }
+      }
+      didDrag.current = false;
+      return;
+    }
     if (isPainting.current) {
       finishPaint();
       return;
@@ -395,14 +468,18 @@ function PaintCanvas({
       }
     }
     didDrag.current = false;
-  }, [map, mapW, mapH, onRegionClick, screenToMapPx, layers, osmBbox, finishPaint]);
+  }, [map, mapW, mapH, onRegionClick, screenToMapPx, layers, osmBbox, finishPaint, coastDraw]);
 
   const handleMouseLeave = useCallback(() => {
+    if (nodeDrag.current != null) {
+      nodeDrag.current = null;
+      map.dragging.enable();
+    }
     finishPaint();
     cursorPosRef.current = null;
     drawCanvas();
     setProbe(null);
-  }, [finishPaint, drawCanvas]);
+  }, [finishPaint, drawCanvas, map]);
 
   // Use crosshair cursor always — the canvas draws the preview
   const cursorStyle = paintState?.active && paintState.tool === 'pipette' ? CURSOR_PIPETTE
@@ -492,6 +569,7 @@ export default function MapCanvas({
   overlayUrl = null,
   politicalTransform = null,
   politicalBorders = null,
+  coastDraw = null,
 }) {
   const { w: mapW, h: mapH } = getMapSize(layers);
   const anyLoaded = Object.values(layers).some(s => s?.bitmap);
@@ -586,6 +664,8 @@ export default function MapCanvas({
           />
         )}
 
+        <CoastlineVectorOverlay points={coastDraw?.points} bbox={effectiveBbox} />
+
         <MapSyncHandler onTransformChange={onTransformChange} jumpRef={jumpRef} osmBbox={effectiveBbox} />
         <CampaignMapLocate locateRef={locateRef} />
 
@@ -613,6 +693,7 @@ export default function MapCanvas({
           regionsData={regionsData}
           settlementNames={settlementNames}
           showPixelGrid={showPixelGrid}
+          coastDraw={coastDraw}
         />
       </MapContainer>
 
