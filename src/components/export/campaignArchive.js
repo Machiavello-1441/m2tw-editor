@@ -6,6 +6,7 @@ import { serializeFactionMovies } from '@/components/map/factionMoviesParser';
 import { serializeDisasters } from '@/components/map/disastersParser';
 import { serializeCampaignEvents } from '@/components/map/campaignEventsParser';
 import { exportTGA } from '@/components/map/tgaExporter';
+import { encodeHeightsExPng } from '@/components/map/heightsEx';
 import { getCampaignExportPaths, rememberCampaignSourceFiles } from '@/components/map/campaignSourcePaths';
 import { addSharedEditedFilesToZip } from '@/components/export/sharedEditedFilesExport';
 import { addCampaignNamesToZip } from '@/components/export/campaignNamesExport';
@@ -51,6 +52,12 @@ export default async function campaignArchive({ stratData, regionsData, settleme
   for (const [id, filename] of Object.entries({ heights: 'map_heights.tga', ground: 'map_ground_types.tga', climates: 'map_climates.tga', regions: 'map_regions.tga', features: 'map_features.tga', fog: 'map_fog.tga' })) {
     const layer = layers[id];
     if (layer?.data) write(`${directory}/${filename}`, exportTGA(layer.data, layer.width, layer.height).arrayBuffer());
+    // M2EX reads map_heights_ex.png in preference to the TGA, so an edited map
+    // must ship a matching 16-bit file or the game keeps the old heights.
+    if (id === 'heights' && layer?.heightsEx) {
+      const png = await encodeHeightsExPng(layer);
+      if (png) write(`${directory}/map_heights_ex.png`, png);
+    }
   }
   const descriptions = read('m2tw_campaign_desc_strings', 'm2tw_campaign_desc_strings');
   if (descriptions) {

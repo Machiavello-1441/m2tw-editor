@@ -2,6 +2,7 @@ import { getFile } from '@/lib/bigFileStore';
 import { getAllLayers, LAYER_DEFS } from '@/lib/mapLayerStore';
 import { getCampaignExportPaths } from '@/components/map/campaignSourcePaths';
 import { exportTGA } from '@/components/map/tgaExporter';
+import { encodeHeightsExPng } from '@/components/map/heightsEx';
 import { writeLatestZipFile } from '@/components/export/zipFilePrecedence';
 import { getCampaignExportDraft, campaignDraftFile } from '@/components/export/campaignExportDraft';
 
@@ -22,7 +23,7 @@ export function getCurrentCampaignExportCount() {
 }
 
 /** Campaign-owned edits stay in their own source directories, never another campaign. */
-export function addCurrentCampaignFilesToZip(modFolder) {
+export async function addCurrentCampaignFilesToZip(modFolder) {
   const campaign = activeCampaignName();
   if (!campaign) return;
   const paths = getCampaignExportPaths(campaign, undefined, true);

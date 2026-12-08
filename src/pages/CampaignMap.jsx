@@ -13,6 +13,7 @@ import CampaignValidationTab from '@/components/map/CampaignValidationTab';
 import StratPanel from '../components/map/StratPanel';
 import NewRegionPaintWizard from '../components/map/NewRegionPaintWizard';
 import { loadTGA } from '../components/map/tgaLoader';
+import { readHeightsEx, attachHeightsEx, stashHeightsEx, takePendingHeightsEx } from '../components/map/heightsEx';
 import { exportTGA, downloadBlob } from '../components/map/tgaExporter';
 import { LAYER_DEFS } from '../components/map/mapLayerConstants';
 import { parseDescrStrat, parseDescrRegions, parseSettlementNames, computeSettlementPositions, serializeDescrStrat } from '../components/map/stratParser';
@@ -69,6 +70,9 @@ const TXT_MAP = {
   'descr_regions.txt':   'regions',
   'descr_sm_factions.txt':'factions',
 };
+
+// M2EX keeps the lossless heights in this 16-bit PNG next to map_heights.tga.
+const HEIGHTS_EX_FILE = 'map_heights_ex.png';
 
 export default function CampaignMap() {
   const [layers, setLayers] = useState(() => {
@@ -196,7 +200,7 @@ export default function CampaignMap() {
   // Sync TGA pixel data to module-level store so it survives navigation
   useEffect(() => {
     for (const [id, layer] of Object.entries(layers)) {
-      if (layer?.data) setLayer(id, { data: layer.data, width: layer.width, height: layer.height, bitmap: layer.bitmap });
+      if (layer?.data) setLayer(id, { data: layer.data, width: layer.width, height: layer.height, bitmap: layer.bitmap, heightsEx: layer.heightsEx });
     }
   }, [layers]);
 
@@ -302,11 +306,28 @@ export default function CampaignMap() {
     // Normal file load
     if (!file) return;
     const buf = await file.arrayBuffer();
+    // M2EX 16-bit heightmap: kept beside the 8-bit layer, not shown on its own.
+    if (layerId === 'heights' && /\.png$/i.test(file.name)) {
+      const ex = await readHeightsEx(buf);
+      if (!ex) return;
+      rememberCampaignSourceFiles([file]);
+      setLayers(prev => {
+        const layer = prev.heights;
+        if (!layer?.data || layer.width !== ex.width || layer.height !== ex.height) { stashHeightsEx(ex); return prev; }
+        return { ...prev, heights: attachHeightsEx(layer, ex) };
+      });
+      return;
+    }
     const result = await loadTGA(buf);
     if (!result) return;
     rememberCampaignSourceFiles([file]);
     setLayers(prev => {
       const next = { ...prev, [layerId]: { ...prev[layerId], ...result } };
+      if (layerId === 'heights') {
+        const { heightsEx: _stale, ...fresh } = next.heights;
+        const ex = takePendingHeightsEx(result.width, result.height);
+        next.heights = ex ? attachHeightsEx(fresh, ex) : fresh;
+      }
       // Re-compute settlement positions when regions layer loads
       if (layerId === 'regions') {
         setStratDataRaw(prevStrat => {
@@ -336,11 +357,27 @@ export default function CampaignMap() {
         await seedSharedModFile(file, CAMPAIGN_SHARED_REFERENCES[name]);
         continue;
       }
+      if (name === HEIGHTS_EX_FILE) {
+        const ex = await readHeightsEx(await file.arrayBuffer());
+        if (ex) setLayers(prev => {
+          const layer = prev.heights;
+          if (!layer?.data || layer.width !== ex.width || layer.height !== ex.height) { stashHeightsEx(ex); return prev; }
+          return { ...prev, heights: attachHeightsEx(layer, ex) };
+        });
+        continue;
+      }
       if (TGA_MAP[name]) {
         const buf = await file.arrayBuffer();
         const result = await loadTGA(buf);
         if (result) {
-          setLayers(prev => ({ ...prev, [TGA_MAP[name]]: { ...prev[TGA_MAP[name]], ...result } }));
+          setLayers(prev => {
+            const layer = { ...prev[TGA_MAP[name]], ...result };
+            if (TGA_MAP[name] === 'heights') {
+              const ex = takePendingHeightsEx(result.width, result.height);
+              return { ...prev, heights: ex ? attachHeightsEx(layer, ex) : layer };
+            }
+            return { ...prev, [TGA_MAP[name]]: layer };
+          });
           // Re-compute settlement positions when regions layer loads during bulk import
           if (TGA_MAP[name] === 'regions') {
             setStratDataRaw(prevStrat => {
