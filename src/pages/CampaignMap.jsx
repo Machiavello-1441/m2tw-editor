@@ -1504,7 +1504,7 @@ export default function CampaignMap() {
             showPixelGrid={showPixelGrid}
             coastDraw={{
               active: coast.drawing,
-              points: coast.points,
+              points: coast.showPanel ? coast.points : [],
               onAddPoint: coast.addPoint,
               onMovePoint: coast.movePoint,
             }}

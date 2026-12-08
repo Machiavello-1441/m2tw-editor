@@ -88,20 +88,26 @@ function buildField(nodes, width, height, band) {
  */
 function detectSeaSide(data, width, height, nodes, band) {
   let votes = 0;
-  const step = Math.max(1, Math.floor((nodes.length - 1) / 48));
+  const step = Math.max(1, Math.floor((nodes.length - 1) / 64));
   for (let i = 0; i < nodes.length - 1; i += step) {
     const a = nodes[i], b = nodes[Math.min(nodes.length - 1, i + step)];
     const dx = b.x - a.x, dy = b.y - a.y;
     const len = Math.hypot(dx, dy);
     if (len < 1e-6) continue;
     const nx = -dy / len, ny = dx / len;
-    const off = band + 2;
-    for (const sign of [1, -1]) {
-      const sx = Math.round(a.x + nx * off * sign);
-      const sy = Math.round(a.y + ny * off * sign);
-      if (sx < 0 || sy < 0 || sx >= width || sy >= height) continue;
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const sample = (off, sign) => {
+      const sx = Math.round(mx + nx * off * sign), sy = Math.round(my + ny * off * sign);
+      if (sx < 0 || sy < 0 || sx >= width || sy >= height) return null;
       const j = (sy * width + sx) * 4;
-      votes += sign * (isSeaPixel(data[j], data[j + 1], data[j + 2]) ? 1 : -1);
+      return isSeaPixel(data[j], data[j + 1], data[j + 2]);
+    };
+    // Only samples that find water on one side and land on the other decide.
+    for (const off of [band + 2, band + 4, band + 8]) {
+      const plus = sample(off, 1), minus = sample(off, -1);
+      if (plus === null || minus === null || plus === minus) continue;
+      votes += plus ? 1 : -1;
+      break;
     }
   }
   return votes >= 0 ? 1 : -1;
