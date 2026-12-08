@@ -173,7 +173,7 @@ export default function Export() {
     }
 
     // Last writer wins: original extras and render-time snapshots cannot replace shared edits.
-    addCurrentCampaignFilesToZip(zip.folder(modName));
+    await addCurrentCampaignFilesToZip(zip.folder(modName));
     addSharedEditedFilesToZip(dataFolder);
     const blob = await zip.generateAsync({ type: 'blob' });
     const url = URL.createObjectURL(blob);

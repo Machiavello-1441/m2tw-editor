@@ -44,6 +44,9 @@ export default function MapLayerPanel({ layers, onToggleVisible, onOpacityChange
               <div className="flex-1 min-w-0">
                 <div className={`text-xs font-semibold truncate flex items-center gap-1.5 ${loaded ? 'text-slate-200' : 'text-slate-500'}`}>
                   {def.label}
+                  {def.id === 'heights' && state.heightsEx && (
+                    <span className="text-[9px] text-sky-400 font-normal shrink-0">16-bit</span>
+                  )}
                   {dirty && <span className="text-[9px] text-amber-400 font-normal">● unsaved</span>}
                 </div>
                 <div className="text-[10px] text-slate-600 font-mono truncate">{def.filename}</div>
@@ -56,7 +59,7 @@ export default function MapLayerPanel({ layers, onToggleVisible, onOpacityChange
                 {loaded ? 'Replace' : 'Load'}
                 <input
                   type="file"
-                  accept=".tga"
+                  accept={def.id === 'heights' ? '.tga,.png' : '.tga'}
                   className="hidden"
                   onChange={(e) => e.target.files?.[0] && onFileLoad(def.id, e.target.files[0])}
                 />

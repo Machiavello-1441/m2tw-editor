@@ -6,6 +6,7 @@ export default function campaignCheckpoint({ layers, stratData, regionsData, set
   const layerSnap = Object.fromEntries(Object.entries(layers).map(([id, layer]) => [id, {
     visible: layer.visible, opacity: layer.opacity, width: layer.width, height: layer.height,
     ...(layer.data ? { data: new Uint8ClampedArray(layer.data) } : {}),
+    ...(layer.heightsEx ? { heightsEx: layer.heightsEx } : {}),
   }]));
   let savedStrat = stratData, savedItems = overlayItems;
   if (stratData?.raw) {

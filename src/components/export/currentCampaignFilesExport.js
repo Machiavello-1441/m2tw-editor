@@ -36,5 +36,10 @@ export async function addCurrentCampaignFilesToZip(modFolder) {
   for (const def of LAYER_DEFS) {
     const layer = getAllLayers()[def.id];
     if (layer?.data) writeLatestZipFile(modFolder, paths.resolve(`${paths.directory}/${def.filename}`), exportTGA(layer.data, layer.width, layer.height));
+    // M2EX prefers map_heights_ex.png over the TGA, so it has to ship with the edit.
+    if (def.id === 'heights' && layer?.heightsEx) {
+      const png = await encodeHeightsExPng(layer);
+      if (png) writeLatestZipFile(modFolder, paths.resolve(`${paths.directory}/map_heights_ex.png`), png);
+    }
   }
 }

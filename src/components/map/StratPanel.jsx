@@ -1243,12 +1243,13 @@ export default function StratPanel({
                     <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${loaded ? 'bg-green-400' : 'bg-slate-600'}`} />
                     <span className="text-[10px] font-mono flex-1 truncate text-slate-400">
                       {def.filename || `${def.id}.tga`}
+                      {def.id === 'heights' && layerState.heightsEx && <span className="ml-1 text-[8px] text-sky-400">16-bit</span>}
                       {dirty && <span className="ml-1 text-[8px] text-amber-400">●</span>}
                     </span>
                     {onLoadTgaLayer &&
                     <label className="cursor-pointer text-[10px] px-1.5 py-0.5 rounded bg-slate-700/60 border border-slate-600/40 text-slate-300 hover:text-slate-100 flex items-center gap-0.5 transition-colors">
                         <Upload className="w-2.5 h-2.5" />{loaded ? 'Replace' : 'Load'}
-                        <input type="file" accept=".tga" className="hidden" onChange={(e) => {
+                        <input type="file" accept={def.id === 'heights' ? '.tga,.png' : '.tga'} className="hidden" onChange={(e) => {
                         const file = e.target.files?.[0];
                         if (file) {onLoadTgaLayer(def.id, file);e.target.value = '';}
                       }} />

@@ -11,7 +11,7 @@ export function rememberExportOriginals(files, paths, reset = false) {
     const originals = reset ? {} : read();
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
-      if (typeof file.arrayBuffer !== 'function' || !(/\.(txt|xml|modeldb|strings\.bin)$/i.test(file.name) || /^map_(?:heights|ground_types|climates|regions|features|fog)\.tga$/i.test(file.name))) continue;
+      if (typeof file.arrayBuffer !== 'function' || !(/\.(txt|xml|modeldb|strings\.bin)$/i.test(file.name) || /^map_(?:heights|ground_types|climates|regions|features|fog)\.tga$|^map_heights_ex\.png$/i.test(file.name))) continue;
       const path = exportDataPath(paths[i] || `@loose/${file.name}`);
       if (Object.hasOwn(originals, path)) continue;
       // A file whose content cannot be fingerprinted stays unknown, so the export keeps it.
