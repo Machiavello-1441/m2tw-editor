@@ -1,23 +1,20 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { applyCoastlineSmoothing } from '@/components/map/coastlineSmoothing';
 
 /**
  * State and actions for the vector coastline smoother on the campaign map.
  * Nodes are stored in fractional map coordinates so they survive layer
  * resolution differences (map_heights is 2 × map_regions + 1).
+ * `active` is the right panel's Coast tab: leaving it ends drawing mode.
  */
-export default function useCoastlineSmoothing({ layersRef, setLayers, setDirtyLayers, undoHistory, paintBitmaps }) {
-  const [showPanel, setShowPanel] = useState(false);
+export default function useCoastlineSmoothing({ active, layersRef, setLayers, setDirtyLayers, undoHistory, paintBitmaps }) {
   const [drawing, setDrawing] = useState(false);
   const [points, setPoints] = useState([]);
   const [status, setStatus] = useState(null);
 
-  const togglePanel = useCallback(() => {
-    setShowPanel(prev => {
-      if (prev) setDrawing(false);
-      return !prev;
-    });
-  }, []);
+  useEffect(() => {
+    if (!active) setDrawing(false);
+  }, [active]);
 
   const addPoint = useCallback((point) => {
     setPoints(prev => [...prev, point]);
@@ -72,7 +69,6 @@ export default function useCoastlineSmoothing({ layersRef, setLayers, setDirtyLa
   }, [layersRef, points, setLayers, setDirtyLayers, undoHistory, paintBitmaps]);
 
   return {
-    showPanel, togglePanel,
     drawing, setDrawing,
     points, addPoint, movePoint, undoPoint, clear,
     apply, status,

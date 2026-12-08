@@ -1,7 +1,7 @@
 import { editorStorage as localStorage, editorSessionStorage as sessionStorage } from "@/lib/editorStorage";
 import CampaignDropdown from '@/components/map/CampaignDropdown';
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
-import { Map, CheckSquare, Globe, FolderOpen, Box, Layers } from 'lucide-react';
+import { Map, CheckSquare, Globe, FolderOpen, Box, Layers, Waves } from 'lucide-react';
 import CoastlineTracer from '../components/map/CoastlineTracer';
 import CoastlineSmoothPanel from '../components/map/CoastlineSmoothPanel';
 import useCoastlineSmoothing from '../components/map/useCoastlineSmoothing';
@@ -599,7 +599,8 @@ export default function CampaignMap() {
   const paintBitmaps = useCampaignPaintBitmaps(layers, layersRef, setLayers);
 
   // ── Vector coastline smoother ──────────────────────────────────────────────
-  const coast = useCoastlineSmoothing({ layersRef, setLayers, setDirtyLayers, undoHistory, paintBitmaps });
+  const coastActive = activeTab === 'coast';
+  const coast = useCoastlineSmoothing({ active: coastActive, layersRef, setLayers, setDirtyLayers, undoHistory, paintBitmaps });
 
   const handlePaint = useCallback((type, layerId, color, patches, bucketCoord) => {
     if (type === 'pipette') {
@@ -1300,6 +1301,7 @@ export default function CampaignMap() {
 
   const tabs = [
     { id: 'strat',      label: 'Strat',    Icon: Globe },
+    { id: 'coast',      label: 'Coast',    Icon: Waves },
     { id: 'validation', label: 'Validate', Icon: CheckSquare },
   ];
 
@@ -1379,9 +1381,9 @@ export default function CampaignMap() {
 
         {/* Vector coastline smoother */}
         <button
-          onClick={coast.togglePanel}
-          className={`px-2 py-1 rounded text-[10px] border transition-colors ${coast.showPanel ? 'border-cyan-500/50 text-cyan-300 bg-cyan-500/10' : 'border-slate-600/40 text-slate-500 hover:text-slate-200'}`}
-          title="Draw a vector coastline and smooth the heights layer along it"
+          onClick={() => setActiveTab(coastActive ? 'strat' : 'coast')}
+          className={`px-2 py-1 rounded text-[10px] border transition-colors ${coastActive ? 'border-cyan-500/50 text-cyan-300 bg-cyan-500/10' : 'border-slate-600/40 text-slate-500 hover:text-slate-200'}`}
+          title="Draw a vector coastline and smooth the heights layer along it (opens in the right panel)"
         >≈ Smooth</button>
 
         {/* Regions mode */}
@@ -1496,22 +1498,6 @@ export default function CampaignMap() {
         </div>
       )}
 
-      {/* Vector coastline smoother panel */}
-      {coast.showPanel && mapW2 > 0 && mapH > 0 && (
-        <div className="px-3 py-2 bg-slate-900/95 border-b border-slate-700 max-w-sm">
-          <CoastlineSmoothPanel
-            drawing={coast.drawing}
-            onToggleDrawing={() => coast.setDrawing(v => !v)}
-            points={coast.points}
-            onUndoPoint={coast.undoPoint}
-            onClear={coast.clear}
-            onApply={coast.apply}
-            status={coast.status}
-            heightsReady={!!layers.heights?.data}
-          />
-        </div>
-      )}
-
       {/* Body — 3D view replaces the map entirely so nothing renders underneath */}
       {show3D && (
         <div className="flex-1 min-h-0 relative">
@@ -1541,7 +1527,7 @@ export default function CampaignMap() {
             showPixelGrid={showPixelGrid}
             coastDraw={{
               active: coast.drawing,
-              points: coast.showPanel ? coast.points : [],
+              points: coastActive ? coast.points : [],
               onAddPoint: coast.addPoint,
               onMovePoint: coast.movePoint,
             }}
@@ -1683,6 +1669,21 @@ export default function CampaignMap() {
                     onOsmPaintBoundary={handleOsmPaintBoundary}
                     />
                     </div>
+            )}
+
+            {activeTab === 'coast' && (
+              <div className="h-full overflow-y-auto p-2">
+                <CoastlineSmoothPanel
+                  drawing={coast.drawing}
+                  onToggleDrawing={() => coast.setDrawing(v => !v)}
+                  points={coast.points}
+                  onUndoPoint={coast.undoPoint}
+                  onClear={coast.clear}
+                  onApply={coast.apply}
+                  status={coast.status}
+                  heightsReady={!!layers.heights?.data}
+                />
+              </div>
             )}
 
             {activeTab === 'validation' && <CampaignValidationTab
