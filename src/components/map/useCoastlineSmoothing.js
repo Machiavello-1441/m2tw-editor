@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { applyCoastlineSmoothing } from '@/components/map/coastlineSmoothing';
+import { editorSessionStorage } from '@/lib/editorStorage';
+import { applyCoastlineSmoothing, parseTerrainHeights } from '@/components/map/coastlineSmoothing';
 
 /**
  * State and actions for the vector coastline smoother on the campaign map.
@@ -42,12 +43,15 @@ export default function useCoastlineSmoothing({ active, layersRef, setLayers, se
       setStatus({ tone: 'error', text: 'Draw at least two nodes along the coast.' });
       return;
     }
+    const terrain = parseTerrainHeights(editorSessionStorage.getItem('m2tw_terrain_raw'));
     const result = applyCoastlineSmoothing({
       data: layer.data,
       width: layer.width,
       height: layer.height,
       points: points.map(p => ({ x: p.fx * layer.width, y: p.fy * layer.height })),
       ...options,
+      maxLandHeight: terrain.maxLandHeight,
+      minSeaHeight: terrain.minSeaHeight,
     });
     if (!result) {
       setStatus({ tone: 'error', text: 'Nothing to smooth along these nodes.' });
@@ -61,10 +65,11 @@ export default function useCoastlineSmoothing({ active, layersRef, setLayers, se
     setDirtyLayers(prev => new Set([...prev, 'heights']));
     undoHistory.end();
 
-    const { seaPixels, landPixels, segments } = result.stats;
+    const { seaPixels, landPixels, ramped, pinned, segments } = result.stats;
     setStatus({
       tone: 'done',
-      text: `Smoothed ${segments} segments: ${seaPixels} land px turned to sea, ${landPixels} sea px turned to land. Use Undo in the toolbar to revert.`,
+      text: `Drew the coast over ${segments} segments: ${ramped} points follow the new shore, ${seaPixels} turned to sea, ${landPixels} to land`
+        + (pinned ? `, ${pinned} tile centres kept as they were` : '') + '. Undo in the toolbar reverts it.',
     });
   }, [layersRef, points, setLayers, setDirtyLayers, undoHistory, paintBitmaps]);
 

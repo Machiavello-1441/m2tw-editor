@@ -2,41 +2,32 @@ import React, { useState } from 'react';
 import { Waves, PenLine, Undo2, Trash2, Check } from 'lucide-react';
 
 const DEFAULTS = {
-  bandWidth: 6,
-  coastBlue: 255,
-  deepBlue: 235,
-  fillLand: false,
-  landValue: 1,
+  band: 1.5,
+  slope: 118,
+  reach: 12,
   curve: true,
+  keepTileCentres: true,
   flipSide: false,
 };
 
-function Swatch({ blue }) {
-  return (
-    <span
-      className="inline-block w-3.5 h-3.5 rounded border border-white/20 shrink-0"
-      style={{ background: `rgb(0,0,${blue})` }}
-    />
-  );
-}
-
-function Slider({ label, value, min, max, onChange, swatch }) {
+function Slider({ label, value, min, max, step = 1, suffix, onChange }) {
   return (
     <div className="flex items-center gap-1.5">
       <span className="text-[9px] text-slate-500 w-16 shrink-0">{label}</span>
-      <input type="range" min={min} max={max} value={value}
+      <input type="range" min={min} max={max} step={step} value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         className="flex-1 h-1 accent-cyan-500" />
-      {swatch && <Swatch blue={value} />}
-      <span className="text-[9px] font-mono text-amber-300 w-6 text-right">{value}</span>
+      <span className="text-[9px] font-mono text-amber-300 w-8 text-right">{value}</span>
+      {suffix && <span className="text-[8px] text-slate-600 w-6">{suffix}</span>}
     </div>
   );
 }
 
 /**
- * Vector coastline smoother: draw the coast you want on the map, then repaint
- * the heights layer along it with a blue depth ramp (and optionally low land on
- * the other side) so the engine renders a smooth coastline.
+ * Vector coastline smoother: draw the coast you want on the map, then redraw the
+ * heights layer along it. The drawn line becomes the shoreline: the points near
+ * it take one constant slope on both sides, so the game's waterline (height 0)
+ * falls on the curve and the coast renders smooth instead of stepping.
  */
 export default function CoastlineSmoothPanel({
   drawing, onToggleDrawing, points = [], onUndoPoint, onClear, onApply, status, heightsReady,
@@ -55,9 +46,9 @@ export default function CoastlineSmoothPanel({
 
       <div className="p-2.5 space-y-2">
         <p className="text-[9px] text-slate-500 leading-snug">
-          Draw the coast you want, then apply. The drawn line becomes the shoreline and a band of blue
-          sea pixels ramps from the coast tone to the open-sea tone, pulling the terrain down so the
-          coast renders as a smooth curve instead of a pixel staircase.
+          Draw the coast you want, then apply. The drawn line becomes the shoreline: the heights take one
+          constant slope on both sides of it, so the game's waterline falls on the curve instead of stepping
+          from point to point — the way the games' own coasts are made.
         </p>
 
         <button
@@ -90,15 +81,16 @@ export default function CoastlineSmoothPanel({
         </div>
 
         <div className="space-y-1.5 border-t border-slate-700/50 pt-1.5">
-          <Slider label="Band (px)" value={opts.bandWidth} min={1} max={24}
-            onChange={(v) => set({ bandWidth: v })} />
-          <Slider label="Coast tone" value={opts.coastBlue} min={180} max={255} swatch
-            onChange={(v) => set({ coastBlue: v })} />
-          <Slider label="Open-sea" value={opts.deepBlue} min={180} max={255} swatch
-            onChange={(v) => set({ deepBlue: v })} />
+          <Slider label="Band" value={opts.band} min={1} max={4} step={0.5} suffix="pts"
+            onChange={(v) => set({ band: v })} />
+          <Slider label="Slope" value={opts.slope} min={60} max={200} step={5} suffix="m"
+            onChange={(v) => set({ slope: v })} />
+          <Slider label="Reach" value={opts.reach} min={4} max={40} step={1} suffix="pts"
+            onChange={(v) => set({ reach: v })} />
           <p className="text-[8px] text-slate-600 leading-snug">
-            Vanilla sea is <span className="font-mono">0,0,253</span>; keep the open-sea tone near it and the
-            coast tone brighter for the strongest smoothing.
+            Band: points from the line that follow the slope (the shore's two points sit 1.42 apart).
+            Slope: metres a point, the same on land and sea. Reach: how far the line's verdict carries —
+            land it cuts off becomes sea, water it takes in becomes low land.
           </p>
         </div>
 
@@ -109,9 +101,9 @@ export default function CoastlineSmoothPanel({
             <span className="text-[10px] text-slate-400">Smooth curve through nodes</span>
           </label>
           <label className="flex items-center gap-1.5 cursor-pointer">
-            <input type="checkbox" checked={opts.fillLand} onChange={(e) => set({ fillLand: e.target.checked })}
+            <input type="checkbox" checked={opts.keepTileCentres} onChange={(e) => set({ keepTileCentres: e.target.checked })}
               className="w-3 h-3 accent-cyan-500" />
-            <span className="text-[10px] text-slate-400">Fill land side (push the coast outward)</span>
+            <span className="text-[10px] text-slate-400">Keep tile centres (regions, towns, ports)</span>
           </label>
           <label className="flex items-center gap-1.5 cursor-pointer">
             <input type="checkbox" checked={opts.flipSide} onChange={(e) => set({ flipSide: e.target.checked })}
@@ -135,6 +127,10 @@ export default function CoastlineSmoothPanel({
         {!heightsReady && (
           <p className="text-[9px] text-amber-400/80">Load map_heights.tga to smooth its coast.</p>
         )}
+
+        <p className="text-[8px] text-slate-600 leading-snug">
+          Coast method after RMCE (Rome and Medieval Campaign Editor) by Pfadfinder.
+        </p>
 
         {status && (
           <p
