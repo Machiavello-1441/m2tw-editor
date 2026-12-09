@@ -18,6 +18,7 @@ import ValidationDashboard from '../components/export/ValidationDashboard';
 import BuildingRequirementValidation from '@/components/edb/BuildingRequirementValidation';
 import TriggerValidationPanel from '../components/export/TriggerValidationPanel';
 import CampaignPackagePicker from '../components/export/CampaignPackagePicker';
+import DriveUploadCard from '../components/export/DriveUploadCard';
 import { addSharedEditedFilesToZip } from '@/components/export/sharedEditedFilesExport';
 import { addCurrentCampaignFilesToZip } from '@/components/export/currentCampaignFilesExport';
 import { prepareCampaignExportDraft } from '@/components/export/campaignExportDraft';
@@ -105,11 +106,8 @@ export default function Export() {
     try { return localStorage.getItem('m2tw_mod_name') || 'my_mod'; } catch { return 'my_mod'; }
   })();
 
-  const handleExportZip = async () => {
-    setBuilding(true);
-    setDone(false);
-    setExportError('');
-    try {
+  // Builds the modded-files zip; shared by the download and the Drive upload.
+  const buildExportZip = async () => {
     await prepareCampaignExportDraft();
     const zip = new JSZip();
     const dataFolder = zip.folder(`${modName}/data`);
@@ -175,15 +173,22 @@ export default function Export() {
     // Last writer wins: original extras and render-time snapshots cannot replace shared edits.
     await addCurrentCampaignFilesToZip(zip.folder(modName));
     addSharedEditedFilesToZip(dataFolder);
-    const blob = await zip.generateAsync({ type: 'blob' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${modName}_data.zip`;
-    a.click();
-    URL.revokeObjectURL(url);
+    return zip.generateAsync({ type: 'blob' });
+  };
 
-    setDone(true);
+  const handleExportZip = async () => {
+    setBuilding(true);
+    setDone(false);
+    setExportError('');
+    try {
+      const blob = await buildExportZip();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${modName}_data.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setDone(true);
     } catch (error) {
       setExportError(error.message || String(error));
     } finally {
@@ -240,6 +245,7 @@ export default function Export() {
     buildings: edbData.buildings.length,
     levels: edbData.buildings.reduce((s, b) => s + b.levels.length, 0),
   } : null;
+  const nothingToExport = !hasEDB && !hasTraits && !hasAnc && !hasLua && !hasCampaigns && !hasCharacterNames && sharedFileCount === 0 && extraFiles.size === 0;
 
   return (
     <div className="h-screen flex flex-col">
@@ -402,7 +408,7 @@ export default function Export() {
             className="w-full h-12 text-base gap-2"
             onClick={startExportZip}
             title={sharedStringsCount ? `${sharedStringsCount} shared strings binaries are included in their original formats` : undefined}
-            disabled={building || (!hasEDB && !hasTraits && !hasAnc && !hasLua && !hasCampaigns && !hasCharacterNames && sharedFileCount === 0 && extraFiles.size === 0)}
+            disabled={building || nothingToExport}
           >
             {building ? (
               <>
@@ -424,9 +430,16 @@ export default function Export() {
             </div>
           )}
 
+          <DriveUploadCard
+            buildBlob={buildExportZip}
+            fileName={`${modName}_data_${new Date().toISOString().slice(0, 10)}.zip`}
+            folderName={modName}
+            disabled={building || nothingToExport}
+          />
+
           {sharedFileCount > 0 && <p className="text-xs text-muted-foreground">Includes the latest {sharedFileCount} shared files and their text counterparts; shared edits take priority over original additional files.</p>}
           {exportError && <p role="alert" className="text-xs text-destructive whitespace-pre-wrap">{exportError}</p>}
-          {!hasEDB && !hasTraits && !hasAnc && !hasLua && !hasCampaigns && !hasCharacterNames && sharedFileCount === 0 && extraFiles.size === 0 && (
+          {nothingToExport && (
             <div className="flex items-center gap-2 text-muted-foreground text-xs justify-center">
               <AlertCircle className="w-3.5 h-3.5" />
               Load at least one moddable file to enable export.

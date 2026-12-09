@@ -30,6 +30,14 @@ Deno.serve(async (req) => {
     }
 
     const body = await req.json();
+
+    // Lightweight probe: the client uses this to tell whether this user has
+    // already connected their own Drive, before offering the upload button.
+    if (body?.checkOnly) {
+      const { accessToken } = await base44.asServiceRole.connectors.getCurrentAppUserConnection(CONNECTOR_ID);
+      return Response.json({ connected: !!accessToken });
+    }
+
     const { fileName, fileBase64, mimeType = ALLOWED_MIME } = body;
 
     if (!fileName || !fileBase64) {
