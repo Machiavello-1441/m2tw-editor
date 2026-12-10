@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
-import { Waves, PenLine, Undo2, Trash2, Check } from 'lucide-react';
+import { Waves, PenLine, Undo2, Trash2, Check, Brush, MapPin } from 'lucide-react';
 
 const DEFAULTS = {
-  band: 1.5,
   slope: 118,
   reach: 12,
   curve: true,
@@ -24,17 +23,22 @@ function Slider({ label, value, min, max, step = 1, suffix, onChange }) {
 }
 
 /**
- * Vector coastline smoother: draw the coast you want on the map, then redraw the
- * heights layer along it. The drawn line becomes the shoreline: the points near
- * it take one constant slope on both sides, so the game's waterline (height 0)
- * falls on the curve and the coast renders smooth instead of stepping.
+ * Vector coastline smoother: paint the coast you want on the map, then redraw
+ * the heights layer along it. The painted line becomes the shoreline: the points
+ * near it take one constant slope on both sides, so the game's waterline
+ * (height 0) falls on the curve and the coast renders smooth instead of stepping.
+ *
+ * Two painters: nodes (click to add, drag to move) and a brush (hold and drag to
+ * paint the coast), with an adjustable brush width that also sets the shore band.
  */
 export default function CoastlineSmoothPanel({
   drawing, onToggleDrawing, points = [], onUndoPoint, onClear, onApply, status, heightsReady,
+  mode = 'node', onModeChange, brush = 3, onBrushChange,
 }) {
   const [opts, setOpts] = useState(DEFAULTS);
   const set = (patch) => setOpts(o => ({ ...o, ...patch }));
   const canApply = points.length >= 2 && heightsReady;
+  const band = Math.max(1, brush / 2);
 
   return (
     <div className="border border-slate-700 rounded overflow-hidden bg-slate-900">
@@ -46,10 +50,30 @@ export default function CoastlineSmoothPanel({
 
       <div className="p-2.5 space-y-2">
         <p className="text-[9px] text-slate-500 leading-snug">
-          Draw the coast you want, then apply. The drawn line becomes the shoreline: the heights take one
+          Paint the coast you want, then apply. The painted line becomes the shoreline: the heights take one
           constant slope on both sides of it, so the game's waterline falls on the curve instead of stepping
           from point to point — the way the games' own coasts are made.
         </p>
+
+        {/* Painter mode */}
+        <div className="grid grid-cols-2 gap-1">
+          {[
+            { id: 'brush', label: 'Brush', Icon: Brush },
+            { id: 'node', label: 'Nodes', Icon: MapPin },
+          ].map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              onClick={() => onModeChange?.(id)}
+              className={`flex items-center justify-center gap-1.5 px-2 py-1 rounded text-[10px] font-semibold border transition-colors ${
+                mode === id
+                  ? 'bg-cyan-600/25 border-cyan-500/60 text-cyan-200'
+                  : 'bg-slate-800 border-slate-600/50 text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              <Icon className="w-3 h-3" /> {label}
+            </button>
+          ))}
+        </div>
 
         <button
           onClick={onToggleDrawing}
@@ -60,12 +84,14 @@ export default function CoastlineSmoothPanel({
           }`}
         >
           <PenLine className="w-3 h-3" />
-          {drawing ? 'Stop drawing' : 'Draw coastline'}
+          {drawing ? 'Stop painting' : mode === 'brush' ? 'Paint coastline' : 'Place coastline nodes'}
         </button>
 
         {drawing && (
           <p className="text-[9px] text-cyan-400/80 leading-snug">
-            Click the map to add nodes, drag a node to move it.
+            {mode === 'brush'
+              ? 'Hold and drag on the map to paint the coast. The brush width sets how wide a strip of heights follows the new shore.'
+              : 'Click the map to add nodes, drag a node to move it.'}
           </p>
         )}
 
@@ -81,15 +107,15 @@ export default function CoastlineSmoothPanel({
         </div>
 
         <div className="space-y-1.5 border-t border-slate-700/50 pt-1.5">
-          <Slider label="Band" value={opts.band} min={1} max={4} step={0.5} suffix="pts"
-            onChange={(v) => set({ band: v })} />
+          <Slider label="Brush" value={brush} min={2} max={16} step={1} suffix="pts"
+            onChange={(v) => onBrushChange?.(v)} />
           <Slider label="Slope" value={opts.slope} min={60} max={200} step={5} suffix="m"
             onChange={(v) => set({ slope: v })} />
           <Slider label="Reach" value={opts.reach} min={4} max={40} step={1} suffix="pts"
             onChange={(v) => set({ reach: v })} />
           <p className="text-[8px] text-slate-600 leading-snug">
-            Band: points from the line that follow the slope (the shore's two points sit 1.42 apart).
-            Slope: metres a point, the same on land and sea. Reach: how far the line's verdict carries —
+            Brush: painter width, and the strip of heights reshaped along the coast (shore band {band.toFixed(1)} pts).
+            Slope: metres a point, the same on land and sea. Reach: how far the painted line's verdict carries —
             land it cuts off becomes sea, water it takes in becomes low land.
           </p>
         </div>
@@ -113,7 +139,7 @@ export default function CoastlineSmoothPanel({
         </div>
 
         <button
-          onClick={() => onApply(opts)}
+          onClick={() => onApply({ ...opts, band })}
           disabled={!canApply}
           className={`w-full flex items-center justify-center gap-1.5 px-2 py-1.5 rounded text-[10px] font-semibold border transition-colors ${
             canApply

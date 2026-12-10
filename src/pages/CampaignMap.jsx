@@ -183,7 +183,6 @@ export default function CampaignMap() {
   const [osmOpacity, setOsmOpacity] = useState(0.5);
   const [showOsm, setShowOsm] = useState(false);
   const [showTopo, setShowTopo] = useState(false);
-  const [showCoastlineTracer, setShowCoastlineTracer] = useState(false);
   const [overlayMap, setOverlayMap] = useState(null); // { url, name, mode } | null
 
   // ── Extra data sources for region editor ──────────────────────────────────
@@ -1357,14 +1356,9 @@ export default function CampaignMap() {
               e.target.value = '';
             }} />
           </label>
-          {osmBbox && <>
-            <button
-              onClick={() => setShowCoastlineTracer(v => !v)}
-              className={`px-1.5 py-0.5 rounded text-[9px] border transition-colors ${showCoastlineTracer ? 'border-blue-500/50 text-blue-300 bg-blue-500/10' : 'border-slate-600/40 text-slate-500 hover:text-slate-200'}`}
-              title="OSM Coastline Tracer"
-            >≈ Coast</button>
+          {osmBbox && (
             <button onClick={() => setOsmBbox(null)} className="text-[10px] text-slate-600 hover:text-red-400" title="Remove bbox">✕</button>
-          </>}
+          )}
           {/* Tooltip visibility toggle — keeps the pixel tooltip on top of all map layers */}
           <button
             onClick={() => setShowTooltip(v => !v)}
@@ -1486,18 +1480,6 @@ export default function CampaignMap() {
       {saveError && <p role="alert" className="border-b border-destructive bg-card px-3 py-2 text-xs text-destructive">{saveError}</p>}
       {saveMessage && !overlayDirty && dirtyLayers.size === 0 && undoHistory.entries.length === 0 && <p role="status" className="border-b border-border bg-card px-3 py-2 text-xs text-foreground">{saveMessage}</p>}
 
-      {/* Coastline Tracer panel */}
-      {osmBbox && showCoastlineTracer && mapW2 > 0 && mapH > 0 && (
-        <div className="px-3 py-2 bg-slate-900/95 border-b border-slate-700 max-w-sm">
-          <CoastlineTracer
-            bbox={osmBbox}
-            mapW={mapW2}
-            mapH={mapH}
-            onApplyToLayer={handleApplyCoastlineToLayer}
-          />
-        </div>
-      )}
-
       {/* Body — 3D view replaces the map entirely so nothing renders underneath */}
       {show3D && (
         <div className="flex-1 min-h-0 relative">
@@ -1527,8 +1509,11 @@ export default function CampaignMap() {
             showPixelGrid={showPixelGrid}
             coastDraw={{
               active: coast.drawing,
+              mode: coast.mode,
+              brushPoints: coast.brush,
               points: coastActive ? coast.points : [],
               onAddPoint: coast.addPoint,
+              onPaintPoint: coast.paintPoint,
               onMovePoint: coast.movePoint,
             }}
             showTooltip={showTooltip && (!paintState.active || !!regionWizard)}
@@ -1672,7 +1657,15 @@ export default function CampaignMap() {
             )}
 
             {activeTab === 'coast' && (
-              <div className="h-full overflow-y-auto p-2">
+              <div className="h-full overflow-y-auto p-2 space-y-2">
+                {osmBbox && mapW2 > 0 && mapH > 0 && (
+                  <CoastlineTracer
+                    bbox={osmBbox}
+                    mapW={mapW2}
+                    mapH={mapH}
+                    onApplyToLayer={handleApplyCoastlineToLayer}
+                  />
+                )}
                 <CoastlineSmoothPanel
                   drawing={coast.drawing}
                   onToggleDrawing={() => coast.setDrawing(v => !v)}
@@ -1682,6 +1675,10 @@ export default function CampaignMap() {
                   onApply={coast.apply}
                   status={coast.status}
                   heightsReady={!!layers.heights?.data}
+                  mode={coast.mode}
+                  onModeChange={coast.setMode}
+                  brush={coast.brush}
+                  onBrushChange={coast.setBrush}
                 />
               </div>
             )}

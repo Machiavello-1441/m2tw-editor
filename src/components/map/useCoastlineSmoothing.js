@@ -10,6 +10,11 @@ import { applyCoastlineSmoothing, parseTerrainHeights } from '@/components/map/c
  */
 export default function useCoastlineSmoothing({ active, layersRef, setLayers, setDirtyLayers, undoHistory, paintBitmaps }) {
   const [drawing, setDrawing] = useState(false);
+  // Painter: 'node' places points one click at a time, 'brush' paints the coast
+  // by dragging. `brush` is the brush width in height points and also sets the
+  // shore band the smoothing reshapes.
+  const [mode, setMode] = useState('brush');
+  const [brush, setBrush] = useState(3);
   const [points, setPoints] = useState([]);
   const [status, setStatus] = useState(null);
 
@@ -19,6 +24,16 @@ export default function useCoastlineSmoothing({ active, layersRef, setLayers, se
 
   const addPoint = useCallback((point) => {
     setPoints(prev => [...prev, point]);
+    setStatus(null);
+  }, []);
+
+  // A brush stroke fires many times a second; only a real move adds a node.
+  const paintPoint = useCallback((point) => {
+    setPoints(prev => {
+      const last = prev[prev.length - 1];
+      if (last && Math.hypot(point.fx - last.fx, point.fy - last.fy) < 0.0015) return prev;
+      return [...prev, point];
+    });
     setStatus(null);
   }, []);
 
@@ -75,7 +90,8 @@ export default function useCoastlineSmoothing({ active, layersRef, setLayers, se
 
   return {
     drawing, setDrawing,
-    points, addPoint, movePoint, undoPoint, clear,
+    mode, setMode, brush, setBrush,
+    points, addPoint, paintPoint, movePoint, undoPoint, clear,
     apply, status,
   };
 }

@@ -105,7 +105,7 @@ function chainPolylines(polylines) {
 export default function CoastlineTracer({ bbox, mapW, mapH, onApplyToLayer }) {
   const [status, setStatus]   = useState('');
   const [loading, setLoading] = useState(false);
-  const [open, setOpen]       = useState(false);
+  const [open, setOpen]       = useState(true);
   const [mode, setMode]       = useState('line'); // 'line' | 'sea'
   const [lineWidth, setLineWidth] = useState(1);
   const [chainCount, setChainCount] = useState(null);
