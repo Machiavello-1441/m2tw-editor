@@ -26,6 +26,9 @@
  * https://github.com/Pfadfinder-Adam/Rome-and-Medieval-Campaign-Editor#rmce-origin-pfadfinder
  */
 
+import { coastlinePath, coastlineInterior } from '@/components/map/coastlineGeometry';
+export { smoothCurve } from '@/components/map/coastlineGeometry';
+
 export const VANILLA_SEA_BLUE = 253;
 export const VANILLA_MAX_LAND_HEIGHT = 7511.272;   // descr_terrain.txt max_land_height (vanilla)
 export const VANILLA_MIN_SEA_HEIGHT = -3122.256;   // descr_terrain.txt min_sea_height (vanilla)
@@ -37,7 +40,8 @@ export const INLAND_GREY = 16;      // vanilla's inland grey: the cap for new la
 
 /** Sea pixels are blue-dominant; land pixels are greyscale. */
 export function isSeaPixel(r, g, b) {
-  return b > r + 40 && b > g + 40 && b > 100;
+  // Heightmaps encode water in blue, including deep water with a low blue value.
+  return b > r && b > g;
 }
 
 /** descr_terrain.txt's height scale, or the vanilla one when it is not loaded. */
@@ -51,29 +55,6 @@ export function parseTerrainHeights(text) {
     maxLandHeight: pick(/max_land_height\s+(-?[\d.]+)/i, VANILLA_MAX_LAND_HEIGHT),
     minSeaHeight: pick(/min_sea_height\s+(-?[\d.]+)/i, VANILLA_MIN_SEA_HEIGHT),
   };
-}
-
-/**
- * Catmull-Rom resample of the drawn nodes into a dense curve, so the result
- * follows a smooth arc rather than the straight segments between clicks.
- */
-export function smoothCurve(points, samplesPerSegment = 10) {
-  if (points.length < 3) return points.slice();
-  const out = [];
-  const p = [points[0], ...points, points[points.length - 1]];
-  for (let i = 1; i < p.length - 2; i++) {
-    const p0 = p[i - 1], p1 = p[i], p2 = p[i + 1], p3 = p[i + 2];
-    for (let s = 0; s < samplesPerSegment; s++) {
-      const t = s / samplesPerSegment;
-      const t2 = t * t, t3 = t2 * t;
-      out.push({
-        x: 0.5 * (2 * p1.x + (-p0.x + p2.x) * t + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
-        y: 0.5 * (2 * p1.y + (-p0.y + p2.y) * t + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
-      });
-    }
-  }
-  out.push(points[points.length - 1]);
-  return out;
 }
 
 /** Per-pixel distance to the polyline and which side of it the pixel is on. */
@@ -185,59 +166,38 @@ export function applyCoastlineSmoothing({
   reach = 12,
   keepTileCentres = true,
   flipSide = false,
+  closed = false,
+  polygonLand = true,
   maxLandHeight = VANILLA_MAX_LAND_HEIGHT,
   minSeaHeight = VANILLA_MIN_SEA_HEIGHT,
 }) {
-  if (!data || !width || !height || !points || points.length < 2) return null;
+  if (!data || !width || !height || !points || points.length < (closed ? 3 : 2)) return null;
   const B = Math.max(0.5, Number(band) || SHAPE_BAND);
   const R = Math.max(Math.ceil(B) + 2, Math.round(Number(reach) || 12));
   const top = maxLandHeight > 0 ? maxLandHeight : VANILLA_MAX_LAND_HEIGHT;
   const low = minSeaHeight < 0 ? minSeaHeight : VANILLA_MIN_SEA_HEIGHT;
 
-  const nodes = curve ? smoothCurve(points) : points.slice();
+  const nodes = coastlinePath(points, curve, closed);
   const { dist, side } = buildField(nodes, width, height, R);
-  const seaSign = detectSeaSide(data, width, height, nodes, R) * (flipSide ? -1 : 1);
+  const mask = closed ? coastlineInterior(nodes, width, height) : null;
+  const seaSign = closed ? 0 : detectSeaSide(data, width, height, nodes, R) * (flipSide ? -1 : 1);
 
   // Signed distance in points, positive on the land side, for the points the
   // drawn coast can reach.
   const signed = new Float32Array(width * height);
   const inside = [];
   for (let idx = 0; idx < dist.length; idx++) {
-    if (!(dist[idx] <= R)) continue;
+    if (!(dist[idx] <= R) && !mask?.[idx]) continue;
     inside.push(idx);
-    signed[idx] = side[idx] === seaSign ? -dist[idx] : dist[idx];
+    signed[idx] = closed
+      ? ((Boolean(mask[idx]) === polygonLand) ? dist[idx] : -dist[idx])
+      : (side[idx] === seaSign ? -dist[idx] : dist[idx]);
   }
   if (!inside.length) return null;
 
-  // A tile's centre point (the odd point of its 3 x 3 block) never changes side:
-  // its map_regions pixel, town and port stay as they are, so the points round
-  // it are held on the side it already has.
+  // Pin only actual tile centres, not their neighbours. Enlarging each pin
+  // to a 3x3 block erased sub-tile coastline edits and created jagged patches.
   let pinned = 0;
-  if (keepTileCentres) {
-    const pins = [];
-    for (const idx of inside) {
-      const x = idx % width, y = (idx / width) | 0;
-      if ((x & 1) && (y & 1)) {
-        const i = idx * 4;
-        const wasLand = !isSeaPixel(data[i], data[i + 1], data[i + 2]);
-        if ((signed[idx] > 0) !== wasLand) pins.push([x, y, wasLand]);
-      }
-    }
-    for (const [mx, my, wasLand] of pins) {
-      pinned++;
-      for (let dy = -1; dy <= 1; dy++) {
-        for (let dx = -1; dx <= 1; dx++) {
-          if (Math.hypot(dx, dy) > 1.6) continue;
-          const x = mx + dx, y = my + dy;
-          if (x < 0 || y < 0 || x >= width || y >= height) continue;
-          const idx = y * width + x;
-          if (!(dist[idx] <= R)) continue;
-          signed[idx] = wasLand ? Math.max(signed[idx], 1) : Math.min(signed[idx], -1);
-        }
-      }
-    }
-  }
-
   const out = new Uint8ClampedArray(data);
   let seaPixels = 0, landPixels = 0, ramped = 0;
 
@@ -246,6 +206,10 @@ export function applyCoastlineSmoothing({
     const i = idx * 4;
     const wasLand = !isSeaPixel(data[i], data[i + 1], data[i + 2]);
     const flipped = (s > 0) !== wasLand;
+    if (keepTileCentres && flipped && ((idx % width) & 1) && (Math.floor(idx / width) & 1)) {
+      pinned++;
+      continue;
+    }
     // Already on the right side and past the band: left exactly as it is.
     if (!flipped && Math.abs(s) > B) continue;
     const next = shoreColour(s, {

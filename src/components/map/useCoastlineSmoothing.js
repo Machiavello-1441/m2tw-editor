@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
-import { editorSessionStorage } from '@/lib/editorStorage';
-import { applyCoastlineSmoothing, parseTerrainHeights } from '@/components/map/coastlineSmoothing';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import useCoastlineNodes from '@/components/map/useCoastlineNodes';
+import useCoastlinePreview from '@/components/map/useCoastlinePreview';
+import { closestCoastSegment } from '@/components/map/coastlineGeometry';
 
 /**
  * State and actions for the vector coastline smoother on the campaign map.
@@ -8,90 +9,50 @@ import { applyCoastlineSmoothing, parseTerrainHeights } from '@/components/map/c
  * resolution differences (map_heights is 2 × map_regions + 1).
  * `active` is the right panel's Coast tab: leaving it ends drawing mode.
  */
-export default function useCoastlineSmoothing({ active, layersRef, setLayers, setDirtyLayers, undoHistory, paintBitmaps }) {
-  const [drawing, setDrawing] = useState(false);
-  // Painter: 'node' places points one click at a time, 'brush' paints the coast
-  // by dragging. `brush` is the brush width in height points and also sets the
-  // shore band the smoothing reshapes.
-  const [mode, setMode] = useState('brush');
-  const [brush, setBrush] = useState(3);
-  const [points, setPoints] = useState([]);
+export default function useCoastlineSmoothing({ active, layer, campaignId, layersRef, setLayers, setDirtyLayers, undoHistory, paintBitmaps }) {
+  const nodes = useCoastlineNodes();
+  const [drawing, setDrawingState] = useState(false), [picking, setPicking] = useState(false);
+  const [mode, setModeState] = useState('node'), [brush, setBrush] = useState(3);
   const [status, setStatus] = useState(null);
-
-  useEffect(() => {
-    if (!active) setDrawing(false);
-  }, [active]);
-
-  const addPoint = useCallback((point) => {
-    setPoints(prev => [...prev, point]);
-    setStatus(null);
-  }, []);
-
-  // A brush stroke fires many times a second; only a real move adds a node.
-  const paintPoint = useCallback((point) => {
-    setPoints(prev => {
-      const last = prev[prev.length - 1];
-      if (last && Math.hypot(point.fx - last.fx, point.fy - last.fy) < 0.0015) return prev;
-      return [...prev, point];
-    });
-    setStatus(null);
-  }, []);
-
-  const movePoint = useCallback((index, point) => {
-    setPoints(prev => prev.map((p, i) => (i === index ? point : p)));
-  }, []);
-
-  const undoPoint = useCallback(() => setPoints(prev => prev.slice(0, -1)), []);
-
-  const clear = useCallback(() => {
-    setPoints([]);
-    setStatus(null);
-  }, []);
-
-  const apply = useCallback((options) => {
-    const layer = layersRef.current?.heights;
-    if (!layer?.data) {
-      setStatus({ tone: 'error', text: 'Load map_heights.tga first.' });
-      return;
+  const [options, setOptions] = useState({ slope: 118, reach: 12, curve: true, keepTileCentres: true, flipSide: false, polygonLand: true });
+  const previewOptions = useMemo(() => ({ ...options, band: brush / 2 }), [options, brush]);
+  const preview = useCoastlinePreview({ active, layer, points: nodes.points, closed: nodes.closed, options: previewOptions });
+  useEffect(() => { if (!active) { setDrawingState(false); setPicking(false); } }, [active]);
+  useEffect(() => { nodes.reset(); setDrawingState(false); setPicking(false); setStatus(null); }, [campaignId]);
+  useEffect(() => setStatus(null), [nodes.points, nodes.closed, options, brush]);
+  const setDrawing = value => { setDrawingState(value); setPicking(false); };
+  const setMode = value => { setModeState(value); setPicking(false); };
+  const paintPoint = point => {
+    const last = nodes.points[nodes.points.length - 1];
+    if (!last || Math.hypot((point.fx - last.fx) * (layer?.width || 1), (point.fy - last.fy) * (layer?.height || 1)) >= 0.35) nodes.addPoint(point);
+  };
+  const pickPoint = (point, scaleX, scaleY) => {
+    let nearest = null, distance = 12;
+    for (const path of preview.paths) {
+      const hit = closestCoastSegment(path.points, point, path.closed, scaleX, scaleY);
+      if (hit.distance < distance) { distance = hit.distance; nearest = path; }
     }
-    if (points.length < 2) {
-      setStatus({ tone: 'error', text: 'Draw at least two nodes along the coast.' });
-      return;
-    }
-    const terrain = parseTerrainHeights(editorSessionStorage.getItem('m2tw_terrain_raw'));
-    const result = applyCoastlineSmoothing({
-      data: layer.data,
-      width: layer.width,
-      height: layer.height,
-      points: points.map(p => ({ x: p.fx * layer.width, y: p.fy * layer.height })),
-      ...options,
-      maxLandHeight: terrain.maxLandHeight,
-      minSeaHeight: terrain.minSeaHeight,
-    });
-    if (!result) {
-      setStatus({ tone: 'error', text: 'Nothing to smooth along these nodes.' });
-      return;
-    }
+    if (!nearest) { setStatus({ tone: 'error', text: 'Click closer to the visible coastline.' }); return; }
+    nodes.loadPath(nearest); setModeState('node'); setPicking(false);
+    setOptions(previous => ({ ...previous, curve: false, polygonLand: nearest.polygonLand ?? true }));
+    setStatus(null);
+  };
+  const apply = useCallback(() => {
+    const current = layersRef.current?.heights, result = preview.result;
+    if (!result || preview.busy || current?.data !== layer?.data) return;
+    if (!result.stats.ramped) { setStatus({ tone: 'done', text: 'The heightmap already matches this preview.' }); return; }
     undoHistory.begin();
+    setLayers(previous => previous.heights?.data === current.data ? { ...previous, heights: { ...previous.heights, data: result.data } } : previous);
     paintBitmaps.schedule('heights', result.data);
-    setLayers(prev => (prev.heights?.data === layer.data
-      ? { ...prev, heights: { ...prev.heights, data: result.data } }
-      : prev));
-    setDirtyLayers(prev => new Set([...prev, 'heights']));
+    setDirtyLayers(previous => new Set([...previous, 'heights']));
     undoHistory.end();
-
-    const { seaPixels, landPixels, ramped, pinned, segments } = result.stats;
-    setStatus({
-      tone: 'done',
-      text: `Drew the coast over ${segments} segments: ${ramped} points follow the new shore, ${seaPixels} turned to sea, ${landPixels} to land`
-        + (pinned ? `, ${pinned} tile centres kept as they were` : '') + '. Undo in the toolbar reverts it.',
-    });
-  }, [layersRef, points, setLayers, setDirtyLayers, undoHistory, paintBitmaps]);
-
+    const { ramped, pinned, seaPixels, landPixels } = result.stats;
+    setStatus({ tone: 'done', text: `Applied the preview: ${ramped} height points changed, ${landPixels} became land, ${seaPixels} became sea.${pinned ? ` ${pinned} tile centres were protected.` : ''} Toolbar Undo restores the previous heights.` });
+  }, [layer, layersRef, preview.result, preview.busy, undoHistory, paintBitmaps, setLayers, setDirtyLayers]);
   return {
-    drawing, setDrawing,
-    mode, setMode, brush, setBrush,
-    points, addPoint, paintPoint, movePoint, undoPoint, clear,
-    apply, status,
+    ...nodes, ...preview, drawing, setDrawing, picking, mode, setMode, brush, setBrush, options, setOptions,
+    paintPoint, pickPoint, apply, status,
+    pickExisting: () => { setPicking(true); setDrawingState(true); setModeState('node'); setStatus(null); },
+    clear: () => { nodes.clear(); setPicking(false); },
   };
 }

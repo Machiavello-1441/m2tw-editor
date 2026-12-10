@@ -1,35 +1,19 @@
-import React from 'react';
-import { Pane, Polyline, CircleMarker, useMap } from 'react-leaflet';
+import React, { useMemo } from 'react';
+import { Pane, Polyline, Polygon, CircleMarker, useMap } from 'react-leaflet';
+import { coastlinePath } from '@/components/map/coastlineGeometry';
 
-/**
- * Renders the drawn coastline (fractional map coordinates) on top of the
- * campaign map layers: the polyline plus one draggable-looking node per click.
- */
-function fracToLatLng(map, bbox, fx, fy) {
-  const sw = map.project([bbox.south, bbox.west]);
-  const ne = map.project([bbox.north, bbox.east]);
-  return map.unproject([sw.x + fx * (ne.x - sw.x), ne.y + fy * (sw.y - ne.y)]);
-}
-
-export default function CoastlineVectorOverlay({ points, bbox, mode }) {
+export default function CoastlineVectorOverlay({ points = [], bbox, mode, closed, curve, selected, width = 1, height = 1 }) {
   const map = useMap();
-  if (!bbox || !points?.length) return null;
-  const latlngs = points.map(p => fracToLatLng(map, bbox, p.fx, p.fy));
-  // A brush stroke holds many points; only the node painter marks them.
-  const showNodes = mode !== 'brush';
+  const path = useMemo(() => coastlinePath(points.map(p => ({ x: p.fx * width, y: p.fy * height })), curve, closed), [points, curve, closed, width, height]);
+  if (!bbox || !points.length) return null;
+  const sw = map.project([bbox.south, bbox.west]), ne = map.project([bbox.north, bbox.east]);
+  const position = (fx, fy) => map.unproject([sw.x + fx * (ne.x - sw.x), ne.y + fy * (sw.y - ne.y)]);
+  const latlngs = path.map(p => position(p.x / width, p.y / height));
   return (
     <Pane name="coastlineVector" style={{ zIndex: 470 }}>
-      {latlngs.length > 1 && (
-        <Polyline positions={latlngs} pathOptions={{ color: '#22d3ee', weight: 2, dashArray: '6 4', interactive: false }} />
-      )}
-      {showNodes && latlngs.map((ll, i) => (
-        <CircleMarker
-          key={i}
-          center={ll}
-          radius={4}
-          pathOptions={{ color: '#f59e0b', weight: 2, fillColor: '#0f172a', fillOpacity: 1, interactive: false }}
-        />
-      ))}
+      {closed && <Polygon positions={latlngs} pathOptions={{ color: 'hsl(var(--chart-1))', fillOpacity: 0.05, weight: 0, interactive: false }} />}
+      {latlngs.length > 1 && <Polyline positions={latlngs} smoothFactor={0} pathOptions={{ color: 'hsl(var(--chart-1))', weight: 1.5, dashArray: '5 4', interactive: false }} />}
+      {mode !== 'brush' && points.map((p, index) => <CircleMarker key={index} center={position(p.fx, p.fy)} radius={selected === index ? 6 : index === 0 ? 5 : 4} pathOptions={{ color: 'hsl(var(--chart-1))', weight: selected === index ? 3 : 2, fillColor: index === 0 || selected === index ? 'hsl(var(--chart-1))' : 'hsl(var(--background))', fillOpacity: 1, interactive: false }} />)}
     </Pane>
   );
 }
