@@ -23,7 +23,10 @@ export default function CoastlineSmoothPanel({ coast, heightsReady }) {
         {(coast.busy || coast.loadingSource) && <p role="status" className="text-[10px] text-muted-foreground">{coast.loadingSource ? 'Tracing the heightmap waterline…' : 'Updating smoothing preview…'}</p>}
         {coast.result && <p className="text-[10px] text-muted-foreground">Preview: {coast.result.stats.ramped} changed points{coast.result.stats.pinned ? `, ${coast.result.stats.pinned} protected tile centres` : ''}. No changes saved yet.</p>}
         <Button size="sm" className="h-8 w-full text-xs" disabled={!coast.result || coast.busy || !heightsReady} onClick={coast.apply}>Apply preview to heights</Button>
-        {!heightsReady && <p className="text-[10px] text-muted-foreground">Load map_heights.tga to see and edit its coastline.</p>}
+        <Button variant="outline" size="sm" className="h-8 w-full text-xs" disabled={!heightsReady || coast.savingPng} onClick={coast.savePng}>
+          {coast.savingPng ? 'Writing PNG…' : 'Save map_heights_ex.png (M2EX)'}
+        </Button>
+        <p className="text-[10px] text-muted-foreground">Saves the current heights as a 16-bit PNG for M2EX mods. Untouched points keep their original 16-bit samples when the map has them.</p>
         {coast.status && <p role={coast.status.tone === 'error' ? 'alert' : 'status'} className={coast.status.tone === 'error' ? 'text-[10px] text-destructive' : 'text-[10px] text-foreground'}>{coast.status.text}</p>}
         <p className="text-[9px] text-muted-foreground">Workflow inspired by RMCE (Rome and Medieval Campaign Editor), Pfadfinder.</p>
       </div>

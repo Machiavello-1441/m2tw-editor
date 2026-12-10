@@ -4,8 +4,11 @@ import { Button } from '@/components/ui/button';
 export default function CoastlineNodeControls({ coast, heightsReady }) {
   return (
     <div className="space-y-2">
+      <Button variant="outline" size="sm" className="h-7 w-full text-xs" disabled={!heightsReady || coast.loadingSource || !coast.paths.length} onClick={coast.generateNodes}>
+        Generate nodes from coastline
+      </Button>
       <Button variant="outline" size="sm" className="h-7 w-full text-xs" disabled={!heightsReady || coast.loadingSource || !coast.paths.length} onClick={coast.pickExisting}>
-        {coast.picking ? 'Click a coastline on the map' : 'Edit existing coastline'}
+        {coast.picking ? 'Click a coastline on the map' : 'Pick another coastline'}
       </Button>
       <div className="grid grid-cols-2 gap-1">
         {['node', 'brush'].map(mode => <Button key={mode} size="sm" variant={coast.mode === mode ? 'secondary' : 'outline'} className="h-7 text-xs" onClick={() => coast.setMode(mode)}>{mode === 'node' ? 'Nodes' : 'Freehand'}</Button>)}

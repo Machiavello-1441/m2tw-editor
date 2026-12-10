@@ -15,7 +15,7 @@ export default function CoastlineSmoothSettings({ coast }) {
         <input className="min-w-0 flex-1 accent-current" type="range" min={slider.min} max={slider.max} step={slider.step} value={slider.value} onChange={e => slider.change(Number(e.target.value))} />
         <span className="w-16 text-right font-mono text-foreground">{slider.value} {slider.unit}</span>
       </label>)}
-      <p className="text-[10px] text-muted-foreground">Width controls the sloped strip, not the coastline position. {closed ? 'Reach limits edits outside the polygon; its interior is filled.' : 'Reach limits how far nearby height points can change.'}</p>
+      <p className="text-[10px] text-muted-foreground">Width controls the sloped strip, not the coastline position. Reach limits how far from the boundary heights may change; terrain further away is untouched.</p>
       {[
         ['curve', 'Smooth curve through nodes'],
         ['keepTileCentres', 'Preserve tile-centre land/sea'],

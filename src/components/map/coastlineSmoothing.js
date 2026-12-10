@@ -18,7 +18,9 @@
  *
  * Beyond that band: existing land keeps its height (never lowered), water stays
  * water, land the line cuts off becomes open sea, and water the line takes in
- * becomes low land that rises away from the shore. A tile's centre point never
+ * becomes low land that rises away from the shore. Only points within `reach` of
+ * the boundary change, so a closed outline never floods or fills its interior.
+ * A tile's centre point never
  * changes side when protection is enabled; neighbouring points remain editable.
  * Closed paths use polygon interiors, so islands and lakes do not depend on winding.
  *
@@ -187,7 +189,7 @@ export function applyCoastlineSmoothing({
   const signed = new Float32Array(width * height);
   const inside = [];
   for (let idx = 0; idx < dist.length; idx++) {
-    if (!(dist[idx] <= R) && !mask?.[idx]) continue;
+    if (!(dist[idx] <= R)) continue;
     inside.push(idx);
     signed[idx] = closed
       ? ((Boolean(mask[idx]) === polygonLand) ? dist[idx] : -dist[idx])
