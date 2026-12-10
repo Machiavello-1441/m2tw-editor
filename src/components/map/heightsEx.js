@@ -15,8 +15,9 @@
  */
 import { decodeGrey16Png, encodeGrey16Png } from '@/lib/pngGrey16';
 
-/** Same water test the coastline tools use: strong blue, no red/green. */
-export const isSeaPixel = (r, g, b) => b > 200 && r < 40 && g < 40;
+/** Keep deep-blue samples from wider coastline ramps classified as water. */
+export { isSeaPixel } from '@/components/map/coastlineSmoothing';
+import { isSeaPixel } from '@/components/map/coastlineSmoothing';
 
 const clamp8 = value => (value < 0 ? 0 : value > 255 ? 255 : value);
 const clamp16 = value => (value < 0 ? 0 : value > 65535 ? 65535 : value);

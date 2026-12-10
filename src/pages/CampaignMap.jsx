@@ -599,7 +599,10 @@ export default function CampaignMap() {
 
   // ── Vector coastline smoother ──────────────────────────────────────────────
   const coastActive = activeTab === 'coast';
-  const coast = useCoastlineSmoothing({ active: coastActive, layersRef, setLayers, setDirtyLayers, undoHistory, paintBitmaps });
+  const coast = useCoastlineSmoothing({ active: coastActive, layer: layers.heights, campaignId: campaignSelection.active, layersRef, setLayers, setDirtyLayers, undoHistory, paintBitmaps });
+  useEffect(() => {
+    if (coast.drawing && paintState.active) setPaintState(previous => ({ ...previous, active: false }));
+  }, [coast.drawing, paintState.active]);
 
   const handlePaint = useCallback((type, layerId, color, patches, bucketCoord) => {
     if (type === 'pipette') {
@@ -1507,15 +1510,7 @@ export default function CampaignMap() {
             onPaintStart={undoHistory.begin}
             onPaintEnd={undoHistory.end}
             showPixelGrid={showPixelGrid}
-            coastDraw={{
-              active: coast.drawing,
-              mode: coast.mode,
-              brushPoints: coast.brush,
-              points: coastActive ? coast.points : [],
-              onAddPoint: coast.addPoint,
-              onPaintPoint: coast.paintPoint,
-              onMovePoint: coast.movePoint,
-            }}
+            coastDraw={coastActive ? coast : null}
             showTooltip={showTooltip && (!paintState.active || !!regionWizard)}
             onTransformChange={setTransform}
             regionsData={regionsData}
@@ -1666,20 +1661,7 @@ export default function CampaignMap() {
                     onApplyToLayer={handleApplyCoastlineToLayer}
                   />
                 )}
-                <CoastlineSmoothPanel
-                  drawing={coast.drawing}
-                  onToggleDrawing={() => coast.setDrawing(v => !v)}
-                  points={coast.points}
-                  onUndoPoint={coast.undoPoint}
-                  onClear={coast.clear}
-                  onApply={coast.apply}
-                  status={coast.status}
-                  heightsReady={!!layers.heights?.data}
-                  mode={coast.mode}
-                  onModeChange={coast.setMode}
-                  brush={coast.brush}
-                  onBrushChange={coast.setBrush}
-                />
+                <CoastlineSmoothPanel coast={coast} heightsReady={!!layers.heights?.data} />
               </div>
             )}
 

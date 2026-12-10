@@ -22,15 +22,18 @@ export function coastlinePath(points, curve, closed) {
 
 // Even/odd scan conversion makes the inside independent of node winding.
 export function coastlineInterior(nodes, width, height) {
-  const mask = new Uint8Array(width * height);
-  const minY = Math.max(0, Math.floor(Math.min(...nodes.map(p => p.y))));
-  const maxY = Math.min(height - 1, Math.ceil(Math.max(...nodes.map(p => p.y))));
-  for (let y = minY; y <= maxY; y++) {
-    const scan = y + 0.5, crossings = [];
-    for (let i = 0; i < nodes.length - 1; i++) {
-      const a = nodes[i], b = nodes[i + 1];
-      if ((a.y > scan) !== (b.y > scan)) crossings.push(a.x + (scan - a.y) * (b.x - a.x) / (b.y - a.y));
+  const mask = new Uint8Array(width * height), rows = new Map();
+  for (let i = 0; i < nodes.length - 1; i++) {
+    const a = nodes[i], b = nodes[i + 1];
+    if (a.y === b.y) continue;
+    const first = Math.max(0, Math.ceil(Math.min(a.y, b.y) - 0.5));
+    const end = Math.min(height, Math.ceil(Math.max(a.y, b.y) - 0.5));
+    for (let y = first; y < end; y++) {
+      if (!rows.has(y)) rows.set(y, []);
+      rows.get(y).push(a.x + (y + 0.5 - a.y) * (b.x - a.x) / (b.y - a.y));
     }
+  }
+  for (const [y, crossings] of rows) {
     crossings.sort((a, b) => a - b);
     for (let i = 0; i + 1 < crossings.length; i += 2) {
       const start = Math.max(0, Math.ceil(crossings[i] - 0.5));
@@ -52,6 +55,15 @@ export function closestCoastSegment(points, point, closed = false, scaleX = 1, s
     if (distance < best.distance) best = { distance, index: i, point: { fx: a.fx + t * (b.fx - a.fx), fy: a.fy + t * (b.fy - a.fy) } };
   }
   return best;
+}
+
+export function coastlineContainsPoint(points, point) {
+  let inside = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i], b = points[j];
+    if ((a.fy > point.fy) !== (b.fy > point.fy) && point.fx < a.fx + (point.fy - a.fy) * (b.fx - a.fx) / (b.fy - a.fy)) inside = !inside;
+  }
+  return inside;
 }
 
 // Iterative Douglas-Peucker, measured in heightmap points, including the seam.

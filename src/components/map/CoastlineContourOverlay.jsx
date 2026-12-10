@@ -17,7 +17,7 @@ export default function CoastlineContourOverlay({ bbox, source, preview }) {
       const sw = map.latLngToContainerPoint([bbox.south, bbox.west]);
       const ne = map.latLngToContainerPoint([bbox.north, bbox.east]);
       const width = ne.x - sw.x, height = sw.y - ne.y;
-      const theme = getComputedStyle(map.getContainer());
+      const theme = window.getComputedStyle(map.getContainer());
       const stroke = (segments, token, opacity, weight) => {
         if (!segments) return;
         ctx.strokeStyle = `hsl(${theme.getPropertyValue(token)})`; ctx.globalAlpha = opacity; ctx.lineWidth = weight; ctx.beginPath();

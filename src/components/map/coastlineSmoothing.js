@@ -13,14 +13,14 @@
  * (Rome and Medieval Campaign Editor), is to keep the coast as a SHAPE: each
  * height point's signed distance from the intended shore. The points near the
  * waterline follow one constant slope on both sides, so the crossing falls
- * exactly on the drawn curve and the shore follows it as a smooth line instead
- * of a staircase of tile-sized steps.
+ * close to the drawn curve rather than a staircase of tile-sized steps. The
+ * preview traces the encoded result, including quantization and protected points.
  *
  * Beyond that band: existing land keeps its height (never lowered), water stays
  * water, land the line cuts off becomes open sea, and water the line takes in
  * becomes low land that rises away from the shore. A tile's centre point never
- * changes side, so the map_regions pixel under it (region, town, port) stays
- * right.
+ * changes side when protection is enabled; neighbouring points remain editable.
+ * Closed paths use polygon interiors, so islands and lakes do not depend on winding.
  *
  * Based on RMCE (Rome and Medieval Campaign Editor) by Pfadfinder (Adam) -
  * https://github.com/Pfadfinder-Adam/Rome-and-Medieval-Campaign-Editor#rmce-origin-pfadfinder

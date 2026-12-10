@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 export default function CoastlineNodeControls({ coast, heightsReady }) {
   return (
     <div className="space-y-2">
-      <Button variant="outline" size="sm" className="h-7 w-full text-xs" disabled={!heightsReady || coast.loadingSource} onClick={coast.pickExisting}>
+      <Button variant="outline" size="sm" className="h-7 w-full text-xs" disabled={!heightsReady || coast.loadingSource || !coast.paths.length} onClick={coast.pickExisting}>
         {coast.picking ? 'Click a coastline on the map' : 'Edit existing coastline'}
       </Button>
       <div className="grid grid-cols-2 gap-1">

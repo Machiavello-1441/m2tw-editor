@@ -1,5 +1,5 @@
 import { isSeaPixel } from '@/components/map/coastlineSmoothing';
-import { simplifyCoastline } from '@/components/map/coastlineGeometry';
+import { simplifyCoastline, coastlineContainsPoint } from '@/components/map/coastlineGeometry';
 
 /** Water-level intersections of the two triangles between height samples.
  * Coordinates use sample centres, exactly like the smoothing distance field.
@@ -31,7 +31,8 @@ export default function coastlineContour(data, width, height, terrain, includePa
     if (hits.length !== 2) return;
     segments.push(hits[0].fx, hits[0].fy, hits[1].fx, hits[1].fy);
     if (includePaths) {
-      const edge = { a: hits[0], b: hits[1], used: false };
+      const land = values[a] > 0 ? a : values[b] > 0 ? b : c;
+      const edge = { a: hits[0], b: hits[1], used: false, landPoint: { fx: (land % width + 0.5) / width, fy: (Math.floor(land / width) + 0.5) / height } };
       edges.push(edge); hits[0].links.push(edge); hits[1].links.push(edge);
     }
   };
@@ -44,7 +45,7 @@ export default function coastlineContour(data, width, height, terrain, includePa
   }
   const paths = [];
   const walk = start => {
-    const points = [], first = start;
+    const points = [], first = start, landPoint = start.links.find(link => !link.used).landPoint;
     let current = start, edge;
     do {
       points.push({ fx: current.fx, fy: current.fy });
@@ -53,7 +54,7 @@ export default function coastlineContour(data, width, height, terrain, includePa
       edge.used = true; current = edge.a === current ? edge.b : edge.a;
     } while (current !== first);
     const closed = current === first;
-    if (points.length >= (closed ? 3 : 2)) paths.push({ closed, points: simplifyCoastline(points, closed, width, height) });
+    if (points.length >= (closed ? 3 : 2)) paths.push({ closed, polygonLand: closed ? coastlineContainsPoint(points, landPoint) : true, points: simplifyCoastline(points, closed, width, height) });
   };
   if (includePaths) {
     for (const vertex of vertices.values()) if (vertex.links.length === 1 && !vertex.links[0].used) walk(vertex);

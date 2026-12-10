@@ -31,7 +31,7 @@ export default function useCoastlinePreview({ active, layer, points, options, cl
   useEffect(() => {
     const requestId = ++request.current;
     inFlight.current = { requestId, inputKey };
-    if (!active || !layer?.data || points.length < (closed ? 3 : 2)) { setBusy(false); return; }
+    if (!active || !layer?.data || points.length < (closed ? 3 : 2)) { setPreview(null); setBusy(false); return; }
     setBusy(true);
     const timer = setTimeout(() => worker.current?.postMessage({ type: 'preview', sourceId: version.current, requestId, points, options, closed }), 120);
     return () => clearTimeout(timer);
@@ -39,7 +39,7 @@ export default function useCoastlinePreview({ active, layer, points, options, cl
   return {
     sourceContour: active ? source?.segments : null,
     paths: source?.paths || [],
-    contour: active ? preview?.contour : null,
+    contour: active && points.length >= (closed ? 3 : 2) ? preview?.contour : null,
     result: !busy && active && preview?.inputKey === inputKey ? preview.result : null,
     busy: busy || Boolean(active && points.length >= (closed ? 3 : 2) && preview?.inputKey !== inputKey),
     loadingSource: Boolean(active && layer?.data && !source),

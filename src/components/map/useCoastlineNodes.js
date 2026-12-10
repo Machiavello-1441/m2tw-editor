@@ -17,7 +17,7 @@ function reduce(state, action) {
     const points = shape.points.filter((_, i) => i !== action.index);
     next = { points, closed: shape.closed && points.length >= 3, selected: points.length ? Math.min(action.index, points.length - 1) : null };
   }
-  if (action.type === 'close' && shape.points.length >= 3) next = { ...shape, closed: true };
+  if (action.type === 'close' && !shape.closed && shape.points.length >= 3) next = { ...shape, closed: true };
   if (action.type === 'open' && shape.closed) next = { ...shape, closed: false };
   if (action.type === 'clear') next = empty;
   if (action.type === 'load') next = { points: action.path.points, closed: action.path.closed, selected: null };
