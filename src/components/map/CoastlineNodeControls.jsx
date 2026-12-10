@@ -25,7 +25,7 @@ export default function CoastlineNodeControls({ coast, heightsReady }) {
       <p className="text-[10px] leading-relaxed text-muted-foreground">
         {coast.mode === 'brush' ? (coast.closed ? 'Reopen the polygon before extending it freehand, or use Nodes to reshape it.' : 'Drag to trace a boundary. Switch to Nodes to refine or close it.') : 'Click to add nodes. Click the first node to close. Drag nodes to reshape; click a closed edge to insert. Shift-click an open edge to insert. Right-click a node to delete.'}
       </p>
-      <p className="text-[10px] text-muted-foreground">{coast.closed ? 'Closed polygon' : 'Open coastline'}: {coast.points.length} nodes{coast.selected != null ? `, node ${coast.selected + 1} selected` : ''}.</p>
+      <p className="text-[10px] text-muted-foreground">{coast.closed ? 'Closed polygon' : 'Open coastline'}: {coast.points.length} nodes{coast.selected != null ? `, node ${coast.selected + 1} selected` : ''}. Drag a node and the coastline preview follows.</p>
     </div>
   );
 }

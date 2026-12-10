@@ -1,6 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { closestCoastSegment, coastlinePath } from '@/components/map/coastlineGeometry';
 
+/**
+ * Pointer input for the coastline editor. Node dragging is always live while
+ * nodes exist; adding nodes and brushing need the coasting drawing mode.
+ * The handler is a capture handler, so grabbing a node never starts a map pan.
+ */
 export default function useCoastlineInput(map, bbox, coast, canvasRef, width, height) {
   const gesture = useRef(null), cursor = useRef(null), latest = useRef(coast);
   latest.current = coast;
@@ -14,7 +19,7 @@ export default function useCoastlineInput(map, bbox, coast, canvasRef, width, he
   const valid = p => p && p.fx >= 0 && p.fy >= 0 && p.fx <= 1 && p.fy <= 1;
   const point = p => ({ fx: Math.max(0, Math.min(1, p.fx)), fy: Math.max(0, Math.min(1, p.fy)) });
   const nodeAt = p => {
-    let index = -1, distance = 11;
+    let index = -1, distance = 12;
     latest.current.points.forEach((node, i) => {
       const d = Math.hypot((node.fx - p.fx) * p.w, (node.fy - p.fy) * p.h);
       if (d < distance) { distance = d; index = i; }
@@ -31,12 +36,12 @@ export default function useCoastlineInput(map, bbox, coast, canvasRef, width, he
     if (!valid(p) || c.picking) return;
     const theme = window.getComputedStyle(map.getContainer());
     ctx.strokeStyle = `hsl(${theme.getPropertyValue('--chart-1')})`; ctx.lineWidth = 1;
-    if (c.mode === 'brush' && !c.closed) {
+    if (c.mode === 'brush' && c.drawing && !c.closed) {
       ctx.beginPath(); ctx.ellipse(p.x, p.y, c.brush * p.w / (2 * width), c.brush * p.h / (2 * height), 0, 0, Math.PI * 2); ctx.stroke();
     } else if (!c.closed && c.points.length && !gesture.current) {
       const last = c.points[c.points.length - 1];
       ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(p.left + last.fx * p.w, p.top + last.fy * p.h); ctx.lineTo(p.x, p.y); ctx.stroke();
-      if (c.points.length >= 3 && nodeAt(p) === 0) { ctx.setLineDash([]); ctx.beginPath(); ctx.arc(p.left + c.points[0].fx * p.w, p.top + c.points[0].fy * p.h, 9, 0, Math.PI * 2); ctx.stroke(); }
+      if (c.points.length >= 3 && nodeAt(p) === 0) { ctx.setLineDash([]); ctx.beginPath(); ctx.arc(p.left + c.points[0].fx * p.w, p.top + c.points[0].fy * p.h, 10, 0, Math.PI * 2); ctx.stroke(); }
     }
   };
   const release = () => {
@@ -56,9 +61,9 @@ export default function useCoastlineInput(map, bbox, coast, canvasRef, width, he
     window.addEventListener('keydown', keydown);
     return () => { window.removeEventListener('keydown', keydown); if (doubleClick) map.doubleClickZoom.enable(); release(); };
   }, [map]);
-  useEffect(() => { draw(); }, [coast.points, coast.mode, coast.brush, coast.closed]);
+  useEffect(() => { draw(); }, [coast.points, coast.mode, coast.brush, coast.closed, coast.selected]);
   return {
-    onMouseDown: event => {
+    onMouseDownCapture: event => {
       if (event.button !== 0) return;
       const p = position(event), c = latest.current;
       if (!valid(p)) return;
@@ -70,8 +75,7 @@ export default function useCoastlineInput(map, bbox, coast, canvasRef, width, he
       };
       if (c.picking) return;
       if (c.mode === 'brush') {
-        if (!c.closed) { lock(); gesture.current.type = 'brush'; c.paintPoint(point(p)); }
-        else gesture.current.type = 'none';
+        if (!c.closed && c.drawing) { lock(); gesture.current.type = 'brush'; c.paintPoint(point(p)); }
         return;
       }
       const index = nodeAt(p);
@@ -80,15 +84,14 @@ export default function useCoastlineInput(map, bbox, coast, canvasRef, width, he
         gesture.current.close = index === 0 && !c.closed && c.points.length >= 3;
         c.selectPoint(index); return;
       }
-      if (c.closed || event.shiftKey) {
-        const path = coastlinePath(c.points.map(n => ({ x: n.fx, y: n.fy })), c.options.curve, c.closed).map(n => ({ fx: n.x, fy: n.y }));
-        const hit = closestCoastSegment(path, p, false, p.w, p.h);
-        if (hit.distance <= 8) {
-          lock();
-          const index = (c.options.curve && c.points.length >= 3 ? Math.floor(hit.index / 10) : hit.index) + 1;
-          c.insertPoint(index, hit.point); gesture.current.type = 'node'; gesture.current.index = index;
-        } else if (c.closed) gesture.current.type = 'none';
-      }
+      if (!c.closed && !event.shiftKey) return;
+      const path = coastlinePath(c.points.map(n => ({ x: n.fx, y: n.fy })), c.options.curve, c.closed).map(n => ({ fx: n.x, fy: n.y }));
+      const hit = closestCoastSegment(path, p, false, p.w, p.h);
+      if (hit.distance <= 8) {
+        lock();
+        const index = (c.options.curve && c.points.length >= 3 ? Math.floor(hit.index / 10) : hit.index) + 1;
+        c.insertPoint(index, hit.point); gesture.current.type = 'node'; gesture.current.index = index;
+      } else if (c.closed) gesture.current.type = 'none';
     },
     onMouseMove: event => {
       const p = position(event), action = gesture.current;
@@ -104,7 +107,7 @@ export default function useCoastlineInput(map, bbox, coast, canvasRef, width, he
       const action = gesture.current, p = position(event), c = latest.current;
       if (action && !action.moved && valid(p)) {
         if (action.type === 'pick') c.pickPoint(point(p), p.w, p.h);
-        if (action.type === 'add' && !c.closed) c.addPoint(point(p));
+        if (action.type === 'add' && !c.closed && c.drawing) c.addPoint(point(p));
         if (action.type === 'node' && action.close) c.closePath();
       }
       release(); draw();

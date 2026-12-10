@@ -61,7 +61,7 @@ export default function useCoastlineSmoothing({ active, layer, campaignId, layer
     if (!active || !layer?.data || nodes.points.length || !preview.paths.length || generatedFor.current === layer.data) return;
     generatedFor.current = layer.data;
     const path = preview.paths.reduce((best, candidate) => (candidate.points.length > (best?.points.length || 0) ? candidate : best), null);
-    if (path) loadPath(path);
+    if (path) { loadPath(path); setDrawingState(true); }
   }, [active, layer?.data, preview.paths, nodes.points.length, loadPath]);
   const savePng = async () => {
     const current = layersRef.current?.heights;

@@ -621,7 +621,9 @@ export default function MapCanvas({
           settlementNames={settlementNames}
           showPixelGrid={showPixelGrid}
         />
-        {coastDraw?.drawing && <CoastlineEditorInput bbox={effectiveBbox} coast={coastDraw} width={layers.heights?.width} height={layers.heights?.height} />}
+        {coastDraw && (coastDraw.drawing || coastDraw.points?.length > 0) && (
+          <CoastlineEditorInput bbox={effectiveBbox} coast={coastDraw} width={layers.heights?.width} height={layers.heights?.height} />
+        )}
       </MapContainer>
 
       {anyLoaded && (
