@@ -13,22 +13,25 @@ export default function useCoastlinePreview({ active, layer, points, options, cl
   const pending = useRef(null), timer = useRef(null), inFlight = useRef(false), sent = useRef(null);
   const handler = useRef(null);
   const [source, setSource] = useState(null), [preview, setPreview] = useState(null);
-  const inputKey = useMemo(() => ({}), [active, layer?.data, layer?.width, layer?.height, points, options, closed]);
   const raw = editorSessionStorage.getItem('m2tw_terrain_raw');
   const terrain = useMemo(() => parseTerrainHeights(raw), [raw]);
+  const inputKey = useMemo(() => ({}), [active, layer?.data, layer?.width, layer?.height, points, options, closed, terrain]);
   const flush = () => {
     if (inFlight.current || !pending.current || !worker.current) return;
     const payload = pending.current;
     pending.current = null;
     inFlight.current = true;
     sent.current = payload;
-    worker.current.postMessage(payload);
+    // Keep the identity in this thread: structured cloning cannot preserve it.
+    worker.current.postMessage(payload.message);
   };
   handler.current = ({ data }) => {
     if (data.sourceId !== version.current) return;
     if (data.type === 'source') { setSource(data); return; }
+    if (data.type !== 'preview' || data.requestId !== sent.current?.message.requestId) return;
     inFlight.current = false;
-    if (data.type === 'preview') setPreview({ ...data, inputKey: sent.current?.inputKey });
+    setPreview({ ...data, inputKey: sent.current.inputKey });
+    sent.current = null;
     flush();
   };
   useEffect(() => {
@@ -57,11 +60,11 @@ export default function useCoastlinePreview({ active, layer, points, options, cl
       return;
     }
     const payload = { type: 'preview', sourceId: version.current, requestId: ++request.current, points, options, closed };
-    pending.current = payload;
+    pending.current = { message: payload, inputKey };
     if (!timer.current) {
       timer.current = setTimeout(() => { timer.current = null; flush(); }, 90);
     }
-  }, [active, layer?.data, layer?.width, layer?.height, points, options, closed, terrain]);
+  }, [active, layer?.data, layer?.width, layer?.height, points, options, closed, terrain, inputKey]);
   return {
     sourceContour: active ? source?.segments : null,
     paths: source?.paths || [],
