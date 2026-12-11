@@ -199,7 +199,7 @@ export default function CampaignMap() {
   // Sync TGA pixel data to module-level store so it survives navigation
   useEffect(() => {
     for (const [id, layer] of Object.entries(layers)) {
-      if (layer?.data) setLayer(id, { data: layer.data, width: layer.width, height: layer.height, bitmap: layer.bitmap, heightsEx: layer.heightsEx });
+      if (layer?.data) setLayer(id, { data: layer.data, width: layer.width, height: layer.height, bitmap: layer.bitmap, heightsEx: layer.heightsEx, heightValues: layer.heightValues });
     }
   }, [layers]);
 
@@ -599,7 +599,7 @@ export default function CampaignMap() {
 
   // ── Vector coastline smoother ──────────────────────────────────────────────
   const coastActive = activeTab === 'coast';
-  const coast = useCoastlineSmoothing({ active: coastActive, layer: layers.heights, campaignId: campaignSelection.active, layersRef, setLayers, setDirtyLayers, undoHistory, paintBitmaps });
+  const coast = useCoastlineSmoothing({ active: coastActive, layer: layers.heights, campaignId: campaignSelection.active, layersRef, setLayers, setDirtyLayers, undoHistory, paintBitmaps, regionsData, overlayItems });
   useEffect(() => {
     if (coast.drawing && paintState.active) setPaintState(previous => ({ ...previous, active: false }));
   }, [coast.drawing, paintState.active]);
