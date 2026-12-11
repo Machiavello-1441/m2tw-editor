@@ -5,13 +5,14 @@ import { simplifyCoastline, coastlineContainsPoint } from '@/components/map/coas
  * Coordinates use sample centres, exactly like the smoothing distance field.
  * Edge identities, rather than rounded coordinates, join islands without gaps.
  */
-export default function coastlineContour(data, width, height, terrain, includePaths = false) {
-  const values = new Float32Array(width * height);
+export default function coastlineContour(data, width, height, terrain, includePaths = false, precise = null) {
+  const values = new Float64Array(width * height);
   for (let i = 0; i < values.length; i++) {
     const j = i * 4;
     values[i] = isSeaPixel(data[j], data[j + 1], data[j + 2])
       ? Math.min(-0.0001, (255 - data[j + 2]) * terrain.minSeaHeight / 255)
       : Math.max(0.0001, data[j] * terrain.maxLandHeight / 255);
+    if (precise && Number.isFinite(precise[i])) values[i] = precise[i];
   }
   const segments = [], edges = [], vertices = new Map();
   const crossing = (a, b) => {
@@ -54,7 +55,11 @@ export default function coastlineContour(data, width, height, terrain, includePa
       edge.used = true; current = edge.a === current ? edge.b : edge.a;
     } while (current !== first);
     const closed = current === first;
-    if (points.length >= (closed ? 3 : 2)) paths.push({ closed, polygonLand: closed ? coastlineContainsPoint(points, landPoint) : true, points: simplifyCoastline(points, closed, width, height) });
+    if (points.length >= (closed ? 3 : 2)) {
+      const a = points[0], b = points[1];
+      const landOnLeft = (b.fx - a.fx) * (landPoint.fy - a.fy) - (b.fy - a.fy) * (landPoint.fx - a.fx) >= 0;
+      paths.push({ id: paths.length, closed, landOnLeft, polygonLand: closed ? coastlineContainsPoint(points, landPoint) : true, points: simplifyCoastline(points, closed, width, height, 0.3) });
+    }
   };
   if (includePaths) {
     for (const vertex of vertices.values()) if (vertex.links.length === 1 && !vertex.links[0].used) walk(vertex);
