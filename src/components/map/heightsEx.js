@@ -18,6 +18,9 @@ import { decodeGrey16Png, encodeGrey16Png } from '@/lib/pngGrey16';
 /** Keep deep-blue samples from wider coastline ramps classified as water. */
 export { isSeaPixel } from '@/components/map/coastlineSmoothing';
 import { isSeaPixel } from '@/components/map/coastlineSmoothing';
+import { parseTerrainHeights } from '@/components/map/coastlineSmoothing';
+import { colourAtHeight } from '@/components/map/coastlineSmoothing';
+import { editorSessionStorage } from '@/lib/editorStorage';
 
 const clamp8 = value => (value < 0 ? 0 : value > 255 ? 255 : value);
 const clamp16 = value => (value < 0 ? 0 : value > 65535 ? 65535 : value);
@@ -104,6 +107,7 @@ export async function encodeHeightsExPng(layer) {
   if (ex.samples.length !== pixels) return null;
   const out = new Uint16Array(pixels);
   const data = layer.data;
+  const terrain = parseTerrainHeights(editorSessionStorage.getItem('m2tw_terrain_raw'));
   for (let i = 0; i < pixels; i++) {
     const r = data[i * 4], g = data[i * 4 + 1], b = data[i * 4 + 2];
     const sea = isSeaPixel(r, g, b);
@@ -111,6 +115,12 @@ export async function encodeHeightsExPng(layer) {
     const value = sea ? b : r;
     const sample = ex.samples[i];
     out[i] = quantize(sample, fit) === value ? sample : toSample(value, fit);
+    const exact = layer.heightValues?.[i];
+    const decoded = sea ? (255 - b) * terrain.minSeaHeight / 255 : r * terrain.maxLandHeight / 255;
+    if (Number.isFinite(exact) && Math.abs(exact - decoded) > 1e-7 && colourAtHeight(exact, terrain).every((c, k) => c === data[i * 4 + k])) {
+      const continuous = sea ? 255 - exact * 255 / terrain.minSeaHeight : exact * 255 / terrain.maxLandHeight;
+      out[i] = toSample(continuous, fit);
+    }
   }
   return encodeGrey16Png(layer.width, layer.height, out);
 }
