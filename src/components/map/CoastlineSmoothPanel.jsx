@@ -21,6 +21,7 @@ export default function CoastlineSmoothPanel({ coast, heightsReady }) {
     <div className="space-y-2 border-t border-border pt-2">
       <label className="block text-xs">Replace heights from map_heights.hgt<input className="block w-full text-xs" type="file" accept=".hgt" disabled={!heightsReady} onChange={e => { coast.loadHgt(e.target.files?.[0]); e.target.value = ''; }}/></label>
       <Button variant="outline" size="sm" className="w-full" disabled={!heightsReady} onClick={coast.saveHgt}>Save precise map_heights.hgt</Button>
+      <Button variant="outline" size="sm" className="w-full" disabled={!heightsReady} onClick={coast.savePng}>Save map_heights_ex.png (M2EX)</Button>
       <p className="text-[10px] text-muted-foreground">Apply first. Keep the HGT beside the exported map_heights.tga.</p>
       <p className="text-[10px] text-muted-foreground">{coast.heightOnly ? 'Height-only editing: load regions, ground and campaign objects to synchronize terrain tiles and protect occupied locations.' : 'Region tiles and ground follow the coast. Occupied tiles and river features are protected.'}</p>
     </div>
