@@ -708,6 +708,15 @@ export function serializeDescrStrat(stratData, overlayItems, editedSettlements =
   for (const change of fortCommentChanges) {
     replacements.push({ start: change.lineNum, end: change.action === 'insert' ? change.lineNum - 1 : change.lineNum, newLines: change.action === 'insert' ? [change.text] : [] });
   }
+  // Deleted resources / fortifications: drop their original lines. Without this
+  // the rewrite left them in the file and the reparse after saving recreated them.
+  const removedLines = new Set();
+  for (const gone of stratData.removedItems || []) {
+    if (gone._lineNum === undefined || removedLines.has(gone._lineNum)) continue;
+    removedLines.add(gone._lineNum);
+    const hasComment = gone.category === 'fortification' && /^;;;\s+/.test(lines[gone._lineNum - 1] || '');
+    replacements.push({ start: hasComment ? gone._lineNum - 1 : gone._lineNum, end: gone._lineNum, newLines: [] });
+  }
   replacements.sort((a, b) => b.start - a.start);
   for (const { start, end, newLines } of replacements) lines.splice(start, end - start + 1, ...newLines);
 

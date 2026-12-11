@@ -42,6 +42,7 @@ import { restoreCampaignStorage } from '@/components/map/campaignSession';
 import useCampaignUndoHistory from '@/components/map/useCampaignUndoHistory';
 import { restoreUndoStorage } from '@/components/map/campaignUndoStorage';
 import readCampaignDetails from '@/components/map/readCampaignDetails';
+import ConfirmDeleteItemDialog from '@/components/map/ConfirmDeleteItemDialog';
 import useCampaignRecovery from '@/components/map/useCampaignRecovery';
 import CampaignRecoveryStatus from '@/components/map/CampaignRecoveryStatus';
 import useSharedFactionColors, { seedCampaignFactions } from '@/components/map/useSharedFactionColors';
@@ -165,6 +166,7 @@ export default function CampaignMap() {
     return [];
   });
   const [selectedItem, setSelectedItem] = useState(null);
+  const [pendingDelete, setPendingDelete] = useState(null); // item awaiting delete confirmation
   const [visibleCategories, setVisibleCategories] = useState(new Set(['settlement', 'resource', 'character', 'fortification']));
   const [editedSettlements, setEditedSettlements] = useState({});
   const [saveError, setSaveError] = useState('');
@@ -1005,9 +1007,26 @@ export default function CampaignMap() {
     setSelectedItem(null);
   };
 
+  // Deleting asks for confirmation first; the item only goes once confirmed.
   const handleDeleteItem = (id) => {
-    setOverlayItems(prev => prev.filter(i => i.id !== id));
-    setStratData(prev => prev ? { ...prev, items: (prev.items || []).filter(i => i.id !== id) } : prev);
+    setPendingDelete(overlayItems.find(i => i.id === id) || { id });
+  };
+
+  const confirmDeleteItem = () => {
+    const item = pendingDelete;
+    setPendingDelete(null);
+    if (!item) return;
+    setOverlayItems(prev => prev.filter(i => i.id !== item.id));
+    setStratData(prev => {
+      if (!prev) return prev;
+      const orig = (prev.items || []).find(i => i.id === item.id);
+      // Remember the original file line of a deleted resource / fort so the
+      // writer drops it — otherwise it survived the rewrite and came back.
+      const removedItems = orig && orig.id >= 0 && (orig.category === 'resource' || orig.category === 'fortification')
+        ? [...(prev.removedItems || []), orig]
+        : prev.removedItems;
+      return { ...prev, removedItems, items: (prev.items || []).filter(i => i.id !== item.id) };
+    });
     setSelectedItem(null);
     setOverlayDirty(true);
   };
@@ -1771,6 +1790,7 @@ export default function CampaignMap() {
       </div>
 
     </div>
+    <ConfirmDeleteItemDialog item={pendingDelete} onCancel={() => setPendingDelete(null)} onConfirm={confirmDeleteItem} />
     {(saving || undoing) && <div role="status" className="fixed inset-0 z-[1200] flex items-center justify-center bg-background/80 text-sm text-foreground">{undoing ? 'Restoring changes…' : 'Saving campaign…'}</div>}
     </>
   );
