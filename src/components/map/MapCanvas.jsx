@@ -591,7 +591,7 @@ export default function MapCanvas({
         )}
 
         <CoastlineContourOverlay bbox={effectiveBbox} source={coastDraw?.sourceContour} preview={coastDraw?.contour} />
-        <CoastlineVectorOverlay points={coastDraw?.points} bbox={effectiveBbox} mode={coastDraw?.mode} closed={coastDraw?.closed} curve={coastDraw?.options?.curve} selected={coastDraw?.selected} width={layers.heights?.width} height={layers.heights?.height} />
+        <CoastlineVectorOverlay paths={coastDraw?.paths} bbox={effectiveBbox} mode={coastDraw?.mode} drawing={coastDraw?.drawing} selected={coastDraw?.selected} />
 
         <MapSyncHandler onTransformChange={onTransformChange} jumpRef={jumpRef} osmBbox={effectiveBbox} />
         <CampaignMapLocate locateRef={locateRef} />
