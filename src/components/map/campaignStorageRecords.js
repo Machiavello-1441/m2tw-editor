@@ -24,5 +24,7 @@ export function campaignDiskSnapshot(snapshot) {
   return { ...model, layers: Object.fromEntries(Object.entries(snapshot.layers).map(([id, layer]) => [id, {
     visible: layer.visible, opacity: layer.opacity, width: layer.width, height: layer.height,
     ...(layer.data ? { data: layer.data } : {}),
+    ...(layer.heightValues ? { heightValues: layer.heightValues } : {}),
+    ...(layer.heightsEx ? { heightsEx: layer.heightsEx } : {}),
   }])) };
 }
