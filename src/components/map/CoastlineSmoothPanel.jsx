@@ -1,35 +1,30 @@
 import React from 'react';
-import { Waves } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import CoastlineNodeControls from '@/components/map/CoastlineNodeControls';
-import CoastlineSmoothSettings from '@/components/map/CoastlineSmoothSettings';
-
 export default function CoastlineSmoothPanel({ coast, heightsReady }) {
-  return (
-    <section className="overflow-hidden rounded border border-border bg-card text-card-foreground">
-      <div className="flex items-center gap-2 border-b border-border bg-muted px-3 py-2">
-        <Waves className="h-3 w-3" /><h3 className="text-xs font-semibold">Coastline Smoother</h3>
-      </div>
-      <div className="space-y-3 p-3">
-        <p className="text-[10px] leading-relaxed text-muted-foreground">Edit the existing heightmap shoreline or draw a new boundary. The interpolated waterline updates as the smoothing settings change, before you apply anything.</p>
-        <div className="space-y-1 text-[10px]">
-          <p className="text-chart-2">Solid: resulting waterline</p>
-          <p className="text-chart-1">Dashed: target boundary</p>
-          <p className="text-muted-foreground">Faint: current heightmap shoreline</p>
-        </div>
-        {heightsReady && !coast.loadingSource && !coast.paths.length && <p className="text-[10px] text-muted-foreground">No shoreline found in these heights. Draw a boundary to create one.</p>}
-        <CoastlineNodeControls coast={coast} heightsReady={heightsReady} />
-        <CoastlineSmoothSettings coast={coast} />
-        {(coast.busy || coast.loadingSource) && <p role="status" className="text-[10px] text-muted-foreground">{coast.loadingSource ? 'Tracing the heightmap waterline…' : 'Updating smoothing preview…'}</p>}
-        {coast.result && <p className="text-[10px] text-muted-foreground">Preview: {coast.result.stats.ramped} changed points{coast.result.stats.pinned ? `, ${coast.result.stats.pinned} protected tile centres` : ''}. No changes saved yet.</p>}
-        <Button size="sm" className="h-8 w-full text-xs" disabled={!coast.result || coast.busy || !heightsReady} onClick={coast.apply}>Apply preview to heights</Button>
-        <Button variant="outline" size="sm" className="h-8 w-full text-xs" disabled={!heightsReady || coast.savingPng} onClick={coast.savePng}>
-          {coast.savingPng ? 'Writing PNG…' : 'Save map_heights_ex.png (M2EX)'}
-        </Button>
-        <p className="text-[10px] text-muted-foreground">Saves the current heights as a 16-bit PNG for M2EX mods. Untouched points keep their original 16-bit samples when the map has them.</p>
-        {coast.status && <p role={coast.status.tone === 'error' ? 'alert' : 'status'} className={coast.status.tone === 'error' ? 'text-[10px] text-destructive' : 'text-[10px] text-foreground'}>{coast.status.text}</p>}
-        <p className="text-[9px] text-muted-foreground">Workflow inspired by RMCE (Rome and Medieval Campaign Editor), Pfadfinder.</p>
-      </div>
-    </section>
-  );
+  return <section className="space-y-3 rounded border border-border bg-card p-3 text-card-foreground">
+    <h3 className="text-xs font-semibold">Coastline editor</h3>
+    <div className="grid grid-cols-2 gap-1">{[['node','Edit nodes'],['land','Add land'],['sea','Add sea'],['smooth','Smooth only']].map(([mode,label]) =>
+      <Button key={mode} size="sm" variant={coast.mode === mode ? 'secondary' : 'outline'} disabled={!heightsReady} onClick={() => coast.setMode(mode)}>{label}</Button>)}</div>
+    {coast.mode === 'node' ? <>
+      <p className="text-xs text-muted-foreground">Each existing shoreline has its own nodes. Drag a node to push or pull the coast. Click between nodes to insert one. Select a node and press Delete to remove it.</p>
+      <p className="text-xs text-muted-foreground">{coast.paths.length} shorelines. Clicking or inserting a node does not change the map.</p>
+      <Button variant="outline" size="sm" disabled={!coast.selected} onClick={coast.deletePoint}>Delete selected node</Button>
+    </> : <>
+      <label className="flex items-center gap-2 text-xs">Radius <input aria-label="Coast brush radius" type="range" min="1" max="24" value={coast.brush} onChange={e => coast.setBrush(Number(e.target.value))}/>{coast.brush} points</label>
+      <p className="text-xs text-muted-foreground">{coast.mode === 'smooth' ? 'Hold or drag over the coast to ease corners and small bays. Longer strokes smooth more.' : `Drag to add ${coast.mode}. The opposite side of the coast is retained outside the brush.`}</p>
+    </>}
+    <Button variant="outline" size="sm" onClick={() => coast.setDrawing(!coast.drawing)}>{coast.drawing ? 'Pan map' : 'Resume editing'}</Button>
+    <div className="flex gap-1"><Button size="sm" variant="outline" disabled={!coast.canUndo} onClick={coast.undoPoint}>Undo edit</Button><Button size="sm" variant="outline" disabled={!coast.hasChanges && !coast.canUndo} onClick={coast.clear}>Discard preview</Button></div>
+    {(coast.loadingSource || coast.busy) && <p role="status" className="text-xs">{coast.loadingSource ? 'Finding shorelines…' : 'Updating preview…'}</p>}
+    {coast.result && <p className="text-xs text-muted-foreground">Preview: {coast.result.stats.ramped} height changes{coast.result.stats.pinned ? `, ${coast.result.stats.pinned} protected tiles` : ''}.</p>}
+    <Button className="w-full" size="sm" disabled={!coast.result || coast.busy || !heightsReady} onClick={coast.apply}>Apply coastline changes</Button>
+    <div className="space-y-2 border-t border-border pt-2">
+      <label className="block text-xs">Replace heights from map_heights.hgt<input className="block w-full text-xs" type="file" accept=".hgt" disabled={!heightsReady} onChange={e => { coast.loadHgt(e.target.files?.[0]); e.target.value = ''; }}/></label>
+      <Button variant="outline" size="sm" className="w-full" disabled={!heightsReady} onClick={coast.saveHgt}>Save precise map_heights.hgt</Button>
+      <p className="text-[10px] text-muted-foreground">Apply first. Keep the HGT beside the exported map_heights.tga.</p>
+      <p className="text-[10px] text-muted-foreground">{coast.heightOnly ? 'Height-only editing: load regions, ground and campaign objects to synchronize terrain tiles and protect occupied locations.' : 'Region tiles and ground follow the coast. Occupied tiles and river features are protected.'}</p>
+    </div>
+    {(coast.error || coast.status) && <p role={coast.error || coast.status?.tone === 'error' ? 'alert' : 'status'} className="text-xs">{coast.error || coast.status.text}</p>}
+    <p className="text-[9px] text-muted-foreground">Based on RMCE (Rome and Medieval Campaign Editor) by Pfadfinder (Adam).</p>
+  </section>;
 }
