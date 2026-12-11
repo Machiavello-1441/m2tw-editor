@@ -297,6 +297,10 @@ export function parseDescrStrat(text) {
     if ((m = line.match(/^(brigand_spawn_value|pirate_spawn_value)\s+(\d+)/))) {
       flags[m[1]] = parseInt(m[2]); i++; continue;
     }
+    // REX / M2EX campaign-wide price scaling.
+    if ((m = line.match(/^(unit_cost_multiplier|unit_upkeep_multiplier|building_cost_multiplier)\s+([\d.]+)/i))) {
+      flags[m[1].toLowerCase()] = m[2]; i++; continue;
+    }
 
     // Resources
     if ((m = line.match(/^resource\s+(\w+)\s*,\s*(\d+)\s*,\s*(\d+)/i))) {
@@ -731,6 +735,22 @@ export function serializeDescrStrat(stratData, overlayItems, editedSettlements =
     pl(/^brigand_spawn_value\b/i, `brigand_spawn_value ${stratData.flags.brigand_spawn_value}`);
   if (stratData.flags?.pirate_spawn_value !== undefined)
     pl(/^pirate_spawn_value\b/i, `pirate_spawn_value ${stratData.flags.pirate_spawn_value}`);
+  // Cost multipliers: patch in place, or add after timescale / end_date when new.
+  const MULTIPLIERS = ['unit_cost_multiplier', 'unit_upkeep_multiplier', 'building_cost_multiplier'];
+  const absent = [];
+  for (const key of MULTIPLIERS) {
+    const value = stratData.flags?.[key];
+    const idx = lines.findIndex(l => new RegExp(`^\\s*${key}\\b`, 'i').test(l.replace(/;.*$/, '').trim()));
+    if (value === undefined || value === '') { if (idx >= 0) lines[idx] = `; ${key}`; continue; }
+    if (idx >= 0) lines[idx] = `${key}\t${value}`;
+    else absent.push(`${key}\t${value}`);
+  }
+  if (absent.length) {
+    const anchor = lines.findIndex(l => /^timescale\b/i.test(l.replace(/;.*$/, '').trim()));
+    const endDate = anchor < 0 ? lines.findIndex(l => /^end_date\b/i.test(l.replace(/;.*$/, '').trim())) : -1;
+    const insertAt = anchor >= 0 ? anchor + 1 : endDate >= 0 ? endDate + 1 : lines.length;
+    lines.splice(insertAt, 0, ...absent);
+  }
   // Playable / unlockable / nonplayable blocks
   const repBlock = (keyword, values) => {
     if (!values) return;

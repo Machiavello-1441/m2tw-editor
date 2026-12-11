@@ -9,6 +9,7 @@ import { serializeUnit } from './EDUParser';
 import UnitDescriptionTab from './UnitDescriptionTab';
 import ModelDbPanel from './ModelDbPanel';
 import OwnershipTab from './OwnershipTab';
+import SoldierVariantsPanel from './SoldierVariantsPanel';
 import ArmoryTab from '@/components/units/armory/ArmoryTab';
 
 // Parse a comma-separated stat string into an array
@@ -38,6 +39,7 @@ export default function UnitEditor({ unit, units = [], onChange, descr, onDescrC
 
   const tabs = [
     { id: 'identity', label: 'Identity' },
+    { id: 'variants', label: 'Model Pool' },
     { id: 'combat', label: 'Combat' },
     { id: 'stats', label: 'Stats' },
     { id: 'ownership', label: 'Ownership' },
@@ -115,6 +117,11 @@ export default function UnitEditor({ unit, units = [], onChange, descr, onDescrC
               </Field>
             </Section>
             <Section title="Soldier Model">
+              {unit.soldiers?.skeleton && (
+                <p className="text-[10px] text-amber-500">
+                  This unit uses a soldier pool. The model, size, extras and mass below are ignored; edit them in the Model Pool tab.
+                </p>
+              )}
               <Field label="model name" tooltip="References an entry in battle_models.modelsdb">
                 <TextInput value={unit.soldier_model} onChange={v => set('soldier_model', v)} mono />
               </Field>
@@ -151,6 +158,9 @@ export default function UnitEditor({ unit, units = [], onChange, descr, onDescrC
               </Field>
             </Section>
           </>}
+
+          {/* ── Model pool (M2EX soldier variation) ── */}
+          {tab === 'variants' && <SoldierVariantsPanel unit={unit} onChange={onChange} modeldb={modeldb} />}
 
           {/* ── Combat ── */}
           {tab === 'combat' && <>
@@ -271,6 +281,44 @@ export default function UnitEditor({ unit, units = [], onChange, descr, onDescrC
               <Field label="armour_ug_models" tooltip="Model name(s) for armour upgrade visuals">
                 <TextInput value={unit.armour_ug_models} onChange={v => set('armour_ug_models', v)} mono />
               </Field>
+              <Field label="armour_ug_card" tooltip="M2EX: unit card per armour upgrade, without # or extension. Falls back to the unit's own card.">
+                <TextInput value={unit.armour_ug_card || ''} onChange={v => set('armour_ug_card', v)} mono placeholder="e.g. unit_card_a1" />
+              </Field>
+              <Field label="armour_ug_info" tooltip="M2EX: unit info picture per armour upgrade.">
+                <TextInput value={unit.armour_ug_info || ''} onChange={v => set('armour_ug_info', v)} mono placeholder="e.g. unit_info_a1" />
+              </Field>
+            </Section>
+
+            <Section title="Dismounting (M2EX)">
+              <p className="text-[10px] text-muted-foreground">
+                Needs the can_dismount attribute in the Identity tab. Every line here is optional; blank lines are not written.
+              </p>
+              <div className="grid grid-cols-3 gap-2">
+                {[['dismount_attack', 'Attack'], ['dismount_armour', 'Armour'], ['dismount_health', 'Health'],
+                  ['dismount_morale', 'Morale'], ['dismount_speed', 'Speed']].map(([key, label]) => (
+                  <Field key={key} label={label}>
+                    <TextInput value={unit[key] || ''} onChange={v => set(key, v)} mono placeholder="0" />
+                  </Field>
+                ))}
+              </div>
+              <Field label="dismount_model" tooltip="Battle model used on foot. Its men come from this modeldb entry.">
+                <TextInput value={unit.dismount_model || ''} onChange={v => set('dismount_model', v)} mono />
+              </Field>
+              <Field label="dismount_skeleton" tooltip="Primary[, secondary] skeleton used on foot instead of dismount_model.">
+                <TextInput value={unit.dismount_skeleton || ''} onChange={v => set('dismount_skeleton', v)} mono />
+              </Field>
+              <Field label="dismount_as" tooltip="Foot unit type whose weapons the dismounted men fight with.">
+                <TextInput value={unit.dismount_as || ''} onChange={v => set('dismount_as', v)} mono placeholder="e.g. Armored Sergeants" />
+              </Field>
+              <Field label="dismount_stat_pri" tooltip="Full on-foot primary weapon, same fields as stat_pri.">
+                <TextInput value={unit.dismount_stat_pri || ''} onChange={v => set('dismount_stat_pri', v)} mono />
+              </Field>
+              <Field label="dismount_stat_pri_attr"><TextInput value={unit.dismount_stat_pri_attr || ''} onChange={v => set('dismount_stat_pri_attr', v)} mono placeholder="no" /></Field>
+              <Field label="dismount_stat_sec"><TextInput value={unit.dismount_stat_sec || ''} onChange={v => set('dismount_stat_sec', v)} mono /></Field>
+              <Field label="dismount_stat_sec_attr"><TextInput value={unit.dismount_stat_sec_attr || ''} onChange={v => set('dismount_stat_sec_attr', v)} mono placeholder="no" /></Field>
+              <Field label="dismount_attack_sec" tooltip="Secondary attack on foot.">
+                <TextInput value={unit.dismount_attack_sec || ''} onChange={v => set('dismount_attack_sec', v)} mono />
+              </Field>
             </Section>
           </>}
 
@@ -311,6 +359,24 @@ export default function UnitEditor({ unit, units = [], onChange, descr, onDescrC
                   </select>
                 </div>
               </div>
+            </Section>
+
+            <Section title="Crowd Spacing (M2EX)">
+              <p className="text-[10px] text-muted-foreground">
+                Written after stat_mental. Leave a field blank to keep the vanilla value. Higher values spread soldiers further apart.
+              </p>
+              <Field label="spacing_factor" tooltip="Base combat crowding multiplier. Vanilla is 1.25; lower values let soldiers stand closer.">
+                <TextInput value={unit.spacing_factor || ''} onChange={v => set('spacing_factor', v)} mono placeholder="1.25" />
+              </Field>
+              <Field label="status_spacing" tooltip="8 values: non-combatant, winning badly, winning, winning slightly, even, losing slightly, losing, losing badly.">
+                <TextInput value={unit.status_spacing || ''} onChange={v => set('status_spacing', v)} mono placeholder="0.25 0.5 0.5 0.75 1.0 1.25 1.5 1.75" />
+              </Field>
+              <Field label="fatigue_spacing" tooltip="6 values: fresh, warmed up, winded, tired, exhausted, most tired.">
+                <TextInput value={unit.fatigue_spacing || ''} onChange={v => set('fatigue_spacing', v)} mono placeholder="1.0 1.0 1.05 1.1 1.15 1.15" />
+              </Field>
+              <Field label="morale_spacing" tooltip="7 values: berserk, impetuous, high, firm, shaken, wavering, routing.">
+                <TextInput value={unit.morale_spacing || ''} onChange={v => set('morale_spacing', v)} mono placeholder="0.7 0.8 0.9 1.0 1.1 1.25 1.35" />
+              </Field>
             </Section>
 
             <Section title="Ground & Heat">

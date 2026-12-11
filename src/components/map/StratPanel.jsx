@@ -289,6 +289,14 @@ function CampaignInfoEditor({ stratData, allFactions, onStratDataChange }) {
             <input type="number" value={stratData.flags?.pirate_spawn_value ?? 28} onChange={(e) => setFlag('pirate_spawn_value', parseInt(e.target.value))}
             className="flex-1 h-6 px-1.5 text-[11px] bg-slate-800 border border-slate-600/40 rounded text-slate-200 font-mono" />
           </div>
+          {[['unit_cost_multiplier', 'unit_cost ×'], ['unit_upkeep_multiplier', 'upkeep ×'], ['building_cost_multiplier', 'building ×']].map(([key, label]) => (
+            <div key={key} className="flex items-center gap-2">
+              <span className="text-[10px] text-slate-500 font-mono w-32" title="REX / M2EX campaign price multiplier. Blank keeps the file's own prices.">{label}</span>
+              <input value={stratData.flags?.[key] ?? ''} placeholder="1.0"
+                onChange={(e) => { const v = e.target.value.trim(); setFlag(key, v === '' ? undefined : v); }}
+                className="flex-1 h-6 px-1.5 text-[11px] bg-slate-800 border border-slate-600/40 rounded text-slate-200 font-mono" />
+            </div>
+          ))}
         </div>
       </div>
 

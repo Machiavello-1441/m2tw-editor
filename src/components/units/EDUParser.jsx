@@ -13,7 +13,10 @@ export const UNIT_ATTRIBUTES = [
   'no_custom','not_horde','very_hardy','hardy','can_withdraw','can_sap',
   'free_upkeep_unit','is_peasant','slave','power_charge','mercenary_unit',
   'pike','spear','warcry','drilled','legionary_name','screeching_women',
-  'rapid_reload','thrown','javelin','ghost_unit','no_custom',
+  'rapid_reload','thrown','javelin','ghost_unit',
+  // M2EX / REX additions
+  'can_dismount','immune_arrows','immune_fire','resistance_projectiles','shielded',
+  'enduring_fortitude','stun_immune','unstoppable',
 ];
 export const WEAPON_TYPES = ['melee','missile'];
 export const WEAPON_TECH = ['melee_simple','melee_blade','melee_blade_slash','melee_blade_thrust','missile','missile_mechanical','missile_gunpowder','siege_missile'];
@@ -33,6 +36,56 @@ export const OWNERSHIP_FACTIONS = [
 function parseKV(line) {
   const match = line.match(/^(\S+)(?:[ \t]+(.*))?$/);
   return match ? { key: match[1].toLowerCase(), value: (match[2] || '').trim() } : { key: '', value: '' };
+}
+
+/**
+ * M2EX `soldiers` block: count/extras/mass, a skeleton model and one model pool
+ * per armour level. Returns the block and the index of its closing brace.
+ */
+function parseSoldiers(lines, startIndex, header) {
+  const [count, extras, mass, radius, height] = header.split(',').map(s => s.trim());
+  const block = {
+    count: parseInt(count) || 60, extras: parseInt(extras) || 0, mass: mass || 1,
+    radius: radius || '', height: height || '', skeleton: '', pools: [],
+  };
+  let depth = 0, pool = null, opened = false, index = startIndex;
+  for (index = startIndex + 1; index < lines.length; index++) {
+    const raw = lines[index].split(';')[0].trim();
+    if (!raw) continue;
+    if (raw === '{') { depth++; opened = true; continue; }
+    if (raw === '}') { depth--; if (depth <= 0) break; if (depth === 1) pool = null; continue; }
+    if (depth === 1 && /^skeleton\s+/i.test(raw)) { block.skeleton = raw.replace(/^skeleton\s+/i, '').trim(); continue; }
+    const head = depth === 1 ? raw.match(/^(default|armour\s+\d+)\s*(.*)$/i) : null;
+    if (head) {
+      pool = { level: head[1].toLowerCase().replace(/\s+/, ' '), models: [] };
+      const inline = head[2].replace(/[{}]/g, '').trim();
+      if (inline) pool.models.push(...inline.split(/[\s,]+/).filter(Boolean));
+      block.pools.push(pool);
+      const open = (raw.match(/{/g) || []).length, close = (raw.match(/}/g) || []).length;
+      depth += open - close;
+      if (open) opened = true;
+      continue;
+    }
+    if (depth >= 2 && pool) pool.models.push(...raw.split(/[\s,]+/).filter(Boolean));
+  }
+  return { block, next: index };
+}
+
+function soldierPoolLines(soldiers) {
+  const numbers = [soldiers.count, soldiers.extras, soldiers.mass];
+  if (soldiers.radius !== '' && soldiers.radius !== undefined) numbers.push(soldiers.radius);
+  if (soldiers.height !== '' && soldiers.height !== undefined) numbers.push(soldiers.height);
+  const lines = [`soldiers         ${numbers.join(', ')}`, `{`];
+  if (soldiers.skeleton) lines.push(`    skeleton  ${soldiers.skeleton}`);
+  for (const pool of soldiers.pools || []) {
+    if (!pool.models?.length) continue;
+    lines.push(`    ${pool.level}`);
+    lines.push(`    {`);
+    for (const model of pool.models) lines.push(`        ${model}`);
+    lines.push(`    }`);
+  }
+  lines.push(`}`);
+  return lines;
 }
 
 function parseUnit(lines) {
@@ -68,6 +121,17 @@ function parseUnit(lines) {
     stat_cost: '1, 500, 175, 100, 100, 500, 4, 100',
     armour_ug_levels: '3',
     armour_ug_models: '',
+    armour_ug_card: '',
+    armour_ug_info: '',
+    // M2EX: per-unit melee crowd spacing, written after stat_mental.
+    spacing_factor: '', status_spacing: '', fatigue_spacing: '', morale_spacing: '',
+    // M2EX: dismounting.
+    dismount_attack: '', dismount_armour: '', dismount_health: '', dismount_morale: '', dismount_speed: '',
+    dismount_model: '', dismount_skeleton: '', dismount_as: '',
+    dismount_stat_pri: '', dismount_stat_pri_attr: '', dismount_stat_sec: '', dismount_stat_sec_attr: '',
+    dismount_attack_sec: '',
+    // M2EX: model pool. Null means the classic soldier line.
+    soldiers: null,
     ownership: ['england'],
     era0: [], era1: [], era2: [],
     info_pics: '',
@@ -76,7 +140,8 @@ function parseUnit(lines) {
     _rawLines: [],
   };
 
-  for (const line of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith(';')) continue;
     const { key, value } = parseKV(trimmed);
@@ -148,7 +213,26 @@ function parseUnit(lines) {
       case 'info_pic_dir': unit.info_pics = cleanVal; break;
       case 'card_pic_dir': unit.card_pic = cleanVal; break;
       case 'card_info_pic_dir': unit.card_info = cleanVal; break;
-      default: break;
+      case 'soldiers': {
+        const parsed = parseSoldiers(lines, i, cleanVal);
+        unit.soldiers = parsed.block;
+        // Keep the classic fields usable for the modeldb, ownership and sprite tabs.
+        if (!unit.soldier_model) unit.soldier_model = parsed.block.skeleton;
+        unit.soldier_num = parsed.block.count;
+        unit.soldier_extras = parsed.block.extras;
+        unit.soldier_mass = parsed.block.mass;
+        i = parsed.next;
+        break;
+      }
+      case 'spacing_factor': unit.spacing_factor = cleanVal; break;
+      case 'status_spacing': unit.status_spacing = cleanVal; break;
+      case 'fatigue_spacing': unit.fatigue_spacing = cleanVal; break;
+      case 'morale_spacing': unit.morale_spacing = cleanVal; break;
+      case 'armour_ug_card': unit.armour_ug_card = cleanVal; break;
+      case 'armour_ug_info': unit.armour_ug_info = cleanVal; break;
+      default:
+        if (key.startsWith('dismount_') && key in unit) unit[key] = cleanVal;
+        break;
     }
   }
   return unit;
@@ -192,7 +276,8 @@ function serializeNewUnit(unit) {
   lines.push(`banner faction   ${unit.banner_faction}`);
   if (unit.banner_unit) lines.push(`banner unit      ${unit.banner_unit}`);
   if (unit.banner_holy && unit.banner_holy !== 'none') lines.push(`banner holy      ${unit.banner_holy}`);
-  lines.push(`soldier          ${unit.soldier_model}, ${unit.soldier_num}, ${unit.soldier_extras}, ${unit.soldier_mass}`);
+  if (unit.soldiers?.skeleton) lines.push(...soldierPoolLines(unit.soldiers));
+  else lines.push(`soldier          ${unit.soldier_model}, ${unit.soldier_num}, ${unit.soldier_extras}, ${unit.soldier_mass}`);
   if (unit.officer1) lines.push(`officer          ${unit.officer1}`);
   if (unit.officer2) lines.push(`officer          ${unit.officer2}`);
   if (unit.officer3) lines.push(`officer          ${unit.officer3}`);
@@ -214,12 +299,25 @@ function serializeNewUnit(unit) {
   lines.push(`stat_heat        ${unit.stat_heat}`);
   lines.push(`stat_ground      ${unit.stat_ground}`);
   lines.push(`stat_mental      ${unit.stat_mental}`);
+  if (unit.spacing_factor !== '' && unit.spacing_factor !== undefined) lines.push(`spacing_factor   ${unit.spacing_factor}`);
+  if (unit.status_spacing) lines.push(`status_spacing   ${unit.status_spacing}`);
+  if (unit.fatigue_spacing) lines.push(`fatigue_spacing  ${unit.fatigue_spacing}`);
+  if (unit.morale_spacing) lines.push(`morale_spacing   ${unit.morale_spacing}`);
   lines.push(`stat_charge_dist ${unit.stat_charge_dist}`);
   lines.push(`stat_fire_delay  ${unit.stat_fire_delay}`);
   lines.push(`stat_food        ${unit.stat_food}`);
   lines.push(`stat_cost        ${unit.stat_cost}`);
-  lines.push(`armour_ug_levels ${unit.armour_ug_levels}`);
-  lines.push(`armour_ug_models ${unit.armour_ug_models || (unit._sourceText !== undefined ? '' : unit.soldier_model)}`);
+  for (const key of ['dismount_attack', 'dismount_armour', 'dismount_health', 'dismount_morale', 'dismount_speed',
+    'dismount_model', 'dismount_skeleton', 'dismount_as', 'dismount_stat_pri', 'dismount_stat_pri_attr',
+    'dismount_stat_sec', 'dismount_stat_sec_attr', 'dismount_attack_sec']) {
+    if (unit[key]) lines.push(`${key.padEnd(16)} ${unit[key]}`);
+  }
+  if (!unit.soldiers?.skeleton) {
+    lines.push(`armour_ug_levels ${unit.armour_ug_levels}`);
+    if (unit.armour_ug_models) lines.push(`armour_ug_models ${unit.armour_ug_models}`);
+    if (unit.armour_ug_card) lines.push(`armour_ug_card   ${unit.armour_ug_card}`);
+    if (unit.armour_ug_info) lines.push(`armour_ug_info   ${unit.armour_ug_info}`);
+  }
   lines.push(`ownership        ${unit.ownership.join(', ')}`);
   if (unit.era0.length) lines.push(`era 0            ${unit.era0.join(', ')}`);
   if (unit.era1.length) lines.push(`era 1            ${unit.era1.join(', ')}`);
@@ -269,6 +367,13 @@ export function createDefaultUnit() {
     stat_cost: '1, 500, 175, 100, 100, 500, 4, 100',
     armour_ug_levels: '3',
     armour_ug_models: 'New_Unit',
+    armour_ug_card: '', armour_ug_info: '',
+    spacing_factor: '', status_spacing: '', fatigue_spacing: '', morale_spacing: '',
+    dismount_attack: '', dismount_armour: '', dismount_health: '', dismount_morale: '', dismount_speed: '',
+    dismount_model: '', dismount_skeleton: '', dismount_as: '',
+    dismount_stat_pri: '', dismount_stat_pri_attr: '', dismount_stat_sec: '', dismount_stat_sec_attr: '',
+    dismount_attack_sec: '',
+    soldiers: null,
     ownership: ['england'],
     era0: [], era1: [], era2: [],
     info_pics: '', card_pic: '', card_info: '',

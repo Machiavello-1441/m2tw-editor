@@ -18,6 +18,7 @@ export const LAYER_PRESETS = {
     { label: 'Swamp',                r: 0,   g: 255, b: 128 },
     { label: 'Beach',                r: 255, g: 255, b: 255 },
     { label: 'Impassable Land',      r: 64,  g: 64,  b: 64  },
+    { label: 'Impassable Shrouded',  r: 32,  g: 32,  b: 32  },
     { label: 'Impassable Sea',       r: 0,   g: 0,   b: 64  },
     { label: 'Ocean',                r: 64,  g: 0,   b: 0   },
     { label: 'Sea Deep',             r: 128, g: 0,   b: 0   },

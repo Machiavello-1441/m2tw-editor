@@ -49,6 +49,12 @@ export const CONDITION_DEFS = [
 
   // ─── Trait-based ────────────────────────────────────────────────────────────
   { key: 'Trait',                 label: 'Trait',                  argType: 'compare_trait', hint: 'TraitName > 0' },
+  { key: 'faction_leader_trait',  label: 'faction_leader_trait',   argType: 'compare_trait', hint: 'TraitName >= 1' },
+  { key: 'faction_leader_attribute', label: 'faction_leader_attribute', argType: 'compare_trait', hint: 'Chivalry >= 1' },
+  // M2EX / REX: the resident governor of a settlement.
+  { key: 'governor_trait',        label: 'governor_trait',         argType: 'compare_trait', hint: 'TraitName >= 1' },
+  { key: 'governor_attribute',    label: 'governor_attribute',     argType: 'compare_trait', hint: 'Chivalry >= 1' },
+  { key: 'governor_ancillary',    label: 'governor_ancillary',     argType: 'string',        hint: 'ancillary internal name' },
 
   // ─── Turn / Numeric ────────────────────────────────────────────────────────
   { key: 'I_TurnNumber',          label: 'I_TurnNumber',           argType: 'compare_int',  hint: '>= 50' },
