@@ -4,7 +4,7 @@ import isEqual from 'lodash/isEqual';
 export function captureRecoveryInputs(snapshot, active, enabled) {
   const { layers, ...model } = snapshot;
   return { active, enabled, model, pixels: Object.fromEntries(Object.entries(layers).map(([id, layer]) =>
-    [id, { data: layer.data, width: layer.width, height: layer.height }])) };
+    [id, { data: layer.data, width: layer.width, height: layer.height, heightValues: layer.heightValues }])) };
 }
 
 export function sameRecoveryInputs(previous, next) {
@@ -19,7 +19,7 @@ export function sameRecoveryInputs(previous, next) {
   const layerKeys = new Set([...Object.keys(previous.pixels), ...Object.keys(next.pixels)]);
   for (const id of layerKeys) {
     const before = previous.pixels[id], after = next.pixels[id];
-    if (!before || !after || before.data !== after.data || before.width !== after.width || before.height !== after.height) return false;
+    if (!before || !after || before.data !== after.data || before.heightValues !== after.heightValues || before.width !== after.width || before.height !== after.height) return false;
   }
   return true;
 }
