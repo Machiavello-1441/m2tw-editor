@@ -1,20 +1,37 @@
-import React, { useMemo } from 'react';
-import { Pane, Polyline, Polygon, CircleMarker, useMap } from 'react-leaflet';
-import { coastlinePath } from '@/components/map/coastlineGeometry';
-
-export default function CoastlineVectorOverlay({ points = [], bbox, mode, closed, curve, selected, width = 1, height = 1 }) {
+import { useEffect } from 'react';
+import { useMap } from 'react-leaflet';
+export default function CoastlineVectorOverlay({ paths = [], bbox, mode, selected, drawing }) {
   const map = useMap();
-  const path = useMemo(() => coastlinePath(points.map(p => ({ x: p.fx * width, y: p.fy * height })), curve, closed), [points, curve, closed, width, height]);
-  if (!bbox || !points.length) return null;
-  const sw = map.project([bbox.south, bbox.west]), ne = map.project([bbox.north, bbox.east]);
-  const position = (fx, fy) => map.unproject([sw.x + fx * (ne.x - sw.x), ne.y + fy * (sw.y - ne.y)]);
-  const latlngs = path.map(p => position(p.x / width, p.y / height));
-  const markerStep = Math.max(1, Math.ceil(points.length / 400));
-  return (
-    <Pane name="coastlineVector" style={{ zIndex: 470 }}>
-      {closed && <Polygon positions={latlngs} pathOptions={{ color: 'hsl(var(--chart-1))', fillOpacity: 0.05, weight: 0, interactive: false }} />}
-      {latlngs.length > 1 && <Polyline positions={latlngs} smoothFactor={0} pathOptions={{ color: 'hsl(var(--chart-1))', weight: 1.5, dashArray: '5 4', interactive: false }} />}
-      {mode !== 'brush' && points.map((p, index) => index % markerStep && index !== selected && index !== 0 ? null : <CircleMarker key={index} center={position(p.fx, p.fy)} radius={selected === index ? 6 : index === 0 ? 5 : 4} pathOptions={{ color: 'hsl(var(--chart-1))', weight: selected === index ? 3 : 2, fillColor: index === 0 || selected === index ? 'hsl(var(--chart-1))' : 'hsl(var(--background))', fillOpacity: 1, interactive: false }} />)}
-    </Pane>
-  );
+  useEffect(() => {
+    if (!bbox || mode !== 'node' || !drawing) return;
+    const canvas = document.createElement('canvas');
+    Object.assign(canvas.style, { position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: 470 });
+    map.getContainer().appendChild(canvas);
+    const draw = () => {
+      const size = map.getSize(), ratio = window.devicePixelRatio || 1;
+      canvas.width = size.x * ratio; canvas.height = size.y * ratio; canvas.style.width = `${size.x}px`; canvas.style.height = `${size.y}px`;
+      const ctx = canvas.getContext('2d'); ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const sw = map.latLngToContainerPoint([bbox.south, bbox.west]), ne = map.latLngToContainerPoint([bbox.north, bbox.east]);
+      const xy = p => [sw.x + p.fx * (ne.x - sw.x), ne.y + p.fy * (sw.y - ne.y)];
+      for (let pi = 0; pi < paths.length; pi++) {
+        const path = paths[pi];
+        if (selected?.path === pi && path.points.length) {
+          ctx.strokeStyle = '#ffbd45'; ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.beginPath();
+          path.points.forEach((p, i) => { const [x, y] = xy(p); if (!i) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+          if (path.closed) ctx.closePath(); ctx.stroke(); ctx.setLineDash([]);
+        }
+        path.points.forEach((p, index) => {
+          const [x, y] = xy(p);
+          if (x < -8 || y < -8 || x > size.x + 8 || y > size.y + 8) return;
+          const active = selected?.path === pi && selected.index === index;
+          ctx.beginPath(); ctx.arc(x, y, active ? 5 : 3, 0, Math.PI * 2);
+          ctx.fillStyle = active ? '#ffbd45' : '#ffffff'; ctx.strokeStyle = '#a96b00'; ctx.lineWidth = active ? 2 : 1;
+          ctx.fill(); ctx.stroke();
+        });
+      }
+    };
+    draw(); map.on('move zoom resize', draw);
+    return () => { map.off('move zoom resize', draw); canvas.remove(); };
+  }, [map, bbox, paths, mode, selected, drawing]);
+  return null;
 }
