@@ -67,7 +67,7 @@ function useResourceIcons() {
  * osmBbox: { north, south, east, west }
  * mapW, mapH: TGA pixel dimensions
  */
-function mapCoordToScreen(mx, my, osmBbox, mapW, mapH, leafletMap) {
+export function mapCoordToScreen(mx, my, osmBbox, mapW, mapH, leafletMap) {
   if (!osmBbox || !mapW || !mapH || !leafletMap) return null;
   const L = leafletMap.options.crs || window.L?.CRS?.EPSG3857;
   // Project bbox corners to Mercator meters
@@ -89,7 +89,7 @@ function mapCoordToScreen(mx, my, osmBbox, mapW, mapH, leafletMap) {
 /**
  * Convert a Leaflet container point back to M2TW map pixel coords.
  */
-function screenToMapCoord(sx, sy, osmBbox, mapW, mapH, leafletMap) {
+export function screenToMapCoord(sx, sy, osmBbox, mapW, mapH, leafletMap) {
   const swPx = leafletMap.project([osmBbox.south, osmBbox.west], leafletMap.getZoom());
   const nePx = leafletMap.project([osmBbox.north, osmBbox.east], leafletMap.getZoom());
   const latlng = leafletMap.containerPointToLatLng([sx, sy]);

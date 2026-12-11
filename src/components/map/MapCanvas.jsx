@@ -2,7 +2,8 @@ import React, { useRef, useEffect, useCallback, useState } from 'react';
 import { MapContainer, TileLayer, ImageOverlay, Pane, useMap, useMapEvents } from 'react-leaflet';
 import { LAYER_DEFS } from './mapLayerConstants';
 import MapPixelTooltip from './MapPixelTooltip';
-import StratOverlay from './StratOverlay';
+import StratOverlay, { screenToMapCoord } from './StratOverlay';
+import WonderOverlay from './WonderOverlay';
 import CampaignMapLocate from '@/components/map/CampaignMapLocate';
 import observePaintCanvasSize from '@/components/map/observePaintCanvasSize';
 import TgaBitmapOverlay from '@/components/map/TgaBitmapOverlay';
@@ -469,6 +470,20 @@ function TgaLayerOverlays({ layers, regionsMode, osmBbox, politicalTransform }) 
   );
 }
 
+/** Exposes a clientX/clientY → map pixel converter so panels can drop items onto the map. */
+function MapCoordPicker({ coordPickerRef, osmBbox, mapW, mapH }) {
+  const map = useMap();
+  useEffect(() => {
+    if (!coordPickerRef) return undefined;
+    coordPickerRef.current = (clientX, clientY) => {
+      const rect = map.getContainer().getBoundingClientRect();
+      return screenToMapCoord(clientX - rect.left, clientY - rect.top, osmBbox, mapW, mapH, map);
+    };
+    return () => { coordPickerRef.current = null; };
+  }, [map, osmBbox, mapW, mapH, coordPickerRef]);
+  return null;
+}
+
 // ── Main exported component ────────────────────────────────────────────────
 
 export default function MapCanvas({
@@ -496,6 +511,12 @@ export default function MapCanvas({
   politicalTransform = null,
   politicalBorders = null,
   coastDraw = null,
+  // Wonder overlay props
+  wonders = [],
+  selectedWonderId = null,
+  onSelectWonder,
+  onMoveWonder,
+  coordPickerRef = null,
 }) {
   const { w: mapW, h: mapH } = getMapSize(layers);
   const anyLoaded = Object.values(layers).some(s => s?.bitmap);
@@ -595,6 +616,7 @@ export default function MapCanvas({
 
         <MapSyncHandler onTransformChange={onTransformChange} jumpRef={jumpRef} osmBbox={effectiveBbox} />
         <CampaignMapLocate locateRef={locateRef} />
+        <MapCoordPicker coordPickerRef={coordPickerRef} osmBbox={effectiveBbox} mapW={mapW} mapH={mapH} />
 
         <StratOverlay
           items={overlayItems}
@@ -606,6 +628,16 @@ export default function MapCanvas({
           onSelect={onSelectItem}
           onMoveItem={onMoveItem}
           onDoubleClick={onDoubleClickItem}
+        />
+
+        <WonderOverlay
+          wonders={wonders}
+          selectedId={selectedWonderId}
+          onSelect={onSelectWonder}
+          onMove={onMoveWonder}
+          osmBbox={effectiveBbox}
+          mapW={mapW}
+          mapH={mapH}
         />
 
         <PaintCanvas

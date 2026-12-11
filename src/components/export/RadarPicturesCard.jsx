@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Radar, Download } from 'lucide-react';
 import { exportTGA, downloadBlob } from '@/components/map/tgaExporter';
 import { buildRadarPixels, getRadarSettings, radarSources, saveRadarSettings } from '@/components/map/radarPictures';
+import { loadWonders } from '@/components/map/wonders';
 
 function RadarPreview({ slot, pixels }) {
   const ref = useRef(null);
@@ -21,12 +22,13 @@ function RadarPreview({ slot, pixels }) {
 export default function RadarPicturesCard() {
   const [settings, setSettings] = useState(() => getRadarSettings());
   const [sources, setSources] = useState(null);
+  const [wonders] = useState(() => loadWonders());
 
   useEffect(() => { setSources(radarSources()); }, []);
 
   const previews = useMemo(
-    () => settings.slots.map(slot => buildRadarPixels(slot.width, slot.height, sources || radarSources())),
-    [settings.slots, sources],
+    () => settings.slots.map(slot => buildRadarPixels(slot.width, slot.height, sources || radarSources(), wonders, slot.id)),
+    [settings.slots, sources, wonders],
   );
 
   const update = next => { setSettings(next); saveRadarSettings(next); };
@@ -59,6 +61,7 @@ export default function RadarPicturesCard() {
         <p className="text-[11px] text-muted-foreground">
           radar_map1.tga and radar_map2.tga are the campaign minimap art. They are generated from the regions layer,
           each province in its owner's colour, and written into the campaign folder next to the map files.
+          {wonders.length > 0 && ` ${wonders.length} campaign wonder${wonders.length === 1 ? '' : 's'} stamped in their own colours.`}
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {settings.slots.map((slot, index) => (

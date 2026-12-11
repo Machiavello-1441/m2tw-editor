@@ -1,7 +1,9 @@
 import { editorStorage as localStorage, editorSessionStorage as sessionStorage } from "@/lib/editorStorage";
 import CampaignDropdown from '@/components/map/CampaignDropdown';
 import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
-import { Map, CheckSquare, Globe, FolderOpen, Box, Layers, Waves } from 'lucide-react';
+import { Map, CheckSquare, Globe, FolderOpen, Box, Layers, Waves, Landmark } from 'lucide-react';
+import WondersPanel from '@/components/map/WondersPanel';
+import { loadWonders, saveWonders, newWonder } from '@/components/map/wonders';
 import CoastlineTracer from '../components/map/CoastlineTracer';
 import CoastlineSmoothPanel from '../components/map/CoastlineSmoothPanel';
 import useCoastlineSmoothing from '../components/map/useCoastlineSmoothing';
@@ -179,6 +181,11 @@ export default function CampaignMap() {
   const [pendingRelocate, setPendingRelocate] = useState(null); // { type: 'city'|'port', regionInfo, settlement }
   const [stratPanelOpenItemId, setStratPanelOpenItemId] = useState(null); // double-click to open char
   const [pendingCoordPick, setPendingCoordPick] = useState(null); // callback(x, y) waiting for map click
+  const [wonders, setWonders] = useState(() => loadWonders());
+  const [selectedWonderId, setSelectedWonderId] = useState(null);
+  const [pendingWonder, setPendingWonder] = useState(false); // click map to drop a new wonder
+  const [draggingWonderId, setDraggingWonderId] = useState(null); // wonder dragged from the panel
+  const wonderCoordPicker = useRef(null);
   const [osmBbox, setOsmBbox] = useState(null); // { north, south, east, west } from bbox_coords.txt
   const [osmOpacity, setOsmOpacity] = useState(0.5);
   const [showOsm, setShowOsm] = useState(false);
@@ -208,6 +215,8 @@ export default function CampaignMap() {
   useEffect(() => {
     try { sessionStorage.setItem('m2tw_overlay_items_json', JSON.stringify(overlayItems)); } catch {}
   }, [overlayItems]);
+
+  useEffect(() => { saveWonders(wonders); }, [wonders]);
 
   // Persist regionsData to sessionStorage whenever it changes
   useEffect(() => {
@@ -642,6 +651,41 @@ export default function CampaignMap() {
     return 0;
   })();
 
+  // ── Campaign wonders: drag on the map, or drag from the side panel ───────
+  const clampToMap = useCallback((x, y) => ({
+    x: Math.max(0, Math.min(Math.max(0, mapW2 - 1), Math.round(Number(x) || 0))),
+    y: Math.max(0, Math.min(Math.max(0, mapH - 1), Math.round(Number(y) || 0))),
+  }), [mapW2, mapH]);
+
+  const handleMoveWonder = useCallback((id, x, y) => {
+    setWonders(prev => prev.map(w => (w.id === id ? { ...w, ...clampToMap(x, y) } : w)));
+  }, [clampToMap]);
+
+  const handleAddWonder = useCallback(() => {
+    const wonder = newWonder(mapW2 ? Math.round(mapW2 / 2) : 0, mapH ? Math.round(mapH / 2) : 0);
+    setWonders(prev => [...prev, wonder]);
+    setSelectedWonderId(wonder.id);
+    setActiveTab('wonders');
+  }, [mapW2, mapH]);
+
+  const handleUpdateWonder = useCallback((id, patch) => {
+    setWonders(prev => prev.map(w => (w.id === id ? { ...w, ...patch } : w)));
+  }, []);
+
+  const handleDeleteWonder = useCallback(id => {
+    setWonders(prev => prev.filter(w => w.id !== id));
+    setSelectedWonderId(current => (current === id ? null : current));
+  }, []);
+
+  const handleWonderDrop = useCallback(event => {
+    const id = event.dataTransfer?.getData('text/plain') || draggingWonderId;
+    if (!id) return;
+    event.preventDefault();
+    const coords = wonderCoordPicker.current?.(event.clientX, event.clientY);
+    if (coords) handleMoveWonder(id, coords.mx, coords.my);
+    setDraggingWonderId(null);
+  }, [draggingWonderId, handleMoveWonder]);
+
   // ── Helper: place a single pixel on the regions layer ────────────────────
   const placePixelOnRegions = useCallback((rx, ry, r, g, b) => {
     setLayers(prev => {
@@ -766,6 +810,22 @@ export default function CampaignMap() {
 
   // ── Canvas click — place strat item OR select region ──────────────────────
   const handleCanvasClick = useCallback((rx, ry) => {
+    // Wonder placement mode — a new wonder, or moving the selected one
+    if (pendingWonder) {
+      const wonderY = mapH > 0 ? mapH - 1 - ry : ry;
+      if (pendingWonder === 'new') {
+        const wonder = newWonder(rx, wonderY);
+        setWonders(prev => [...prev, wonder]);
+        setSelectedWonderId(wonder.id);
+      } else {
+        handleMoveWonder(pendingWonder, rx, wonderY);
+        setSelectedWonderId(pendingWonder);
+      }
+      setPendingWonder(null);
+      setActiveTab('wonders');
+      return;
+    }
+
     // Coordinate pick mode (from disasters/events position picker)
     if (pendingCoordPick) {
       const stratY = mapH > 0 ? mapH - 1 - ry : ry;
@@ -913,7 +973,7 @@ export default function CampaignMap() {
         }
       });
     }
-  }, [pendingCoordPick, pendingPlace, pendingRelocate, mapH, regionsData, layers, regionWizard, placePixelOnRegions, finalizeNewRegion, overlayItems]);
+  }, [pendingWonder, handleMoveWonder, pendingCoordPick, pendingPlace, pendingRelocate, mapH, regionsData, layers, regionWizard, placePixelOnRegions, finalizeNewRegion, overlayItems]);
 
   // Handle relocate pixel request from SettlementRow
   const handleRelocatePixel = useCallback((settlement, type, regionInfo) => {
@@ -1304,6 +1364,7 @@ export default function CampaignMap() {
   const tabs = [
     { id: 'strat',      label: 'Strat',    Icon: Globe },
     { id: 'coast',      label: 'Coast',    Icon: Waves },
+    { id: 'wonders',    label: 'Wonders',   Icon: Landmark },
     { id: 'validation', label: 'Validate', Icon: CheckSquare },
   ];
 
@@ -1491,7 +1552,16 @@ export default function CampaignMap() {
       )}
       <div className={show3D ? 'hidden' : 'flex-1 flex min-h-0'}>
         {/* Canvas */}
-        <div id="campaign-map-family-overlay" className="flex-1 relative min-w-0">
+        <div
+          id="campaign-map-family-overlay"
+          className="flex-1 relative min-w-0"
+          onDragOver={event => {
+            if (!draggingWonderId) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+          }}
+          onDrop={handleWonderDrop}
+        >
           <MapCanvas
             osmBbox={osmBbox}
             osmOpacity={osmOpacity}
@@ -1526,6 +1596,11 @@ export default function CampaignMap() {
               setActiveTab('strat');
               setStratPanelOpenItemId(item.category === 'character' ? item.id : null);
             }}
+            wonders={wonders}
+            selectedWonderId={selectedWonderId}
+            onSelectWonder={wonder => setSelectedWonderId(wonder.id)}
+            onMoveWonder={handleMoveWonder}
+            coordPickerRef={wonderCoordPicker}
           />
         </div>
 
@@ -1649,6 +1724,25 @@ export default function CampaignMap() {
                     onOsmPaintBoundary={handleOsmPaintBoundary}
                     />
                     </div>
+            )}
+
+            {activeTab === 'wonders' && (
+              <WondersPanel
+                wonders={wonders}
+                selectedId={selectedWonderId}
+                mapW={mapW2}
+                mapH={mapH}
+                onSelect={wonder => setSelectedWonderId(wonder.id)}
+                onAdd={handleAddWonder}
+                onUpdate={handleUpdateWonder}
+                onDelete={handleDeleteWonder}
+                onDragStartWonder={setDraggingWonderId}
+                onDragEndWonder={() => setDraggingWonderId(null)}
+                onLocate={wonder => jumpRef.current?.(wonder.x, mapH > 0 ? mapH - 1 - wonder.y : wonder.y, mapW2, mapH)}
+                onPlaceOnMap={() => setPendingWonder(selectedWonderId || 'new')}
+                pendingPlace={Boolean(pendingWonder)}
+                onCancelPlace={() => setPendingWonder(null)}
+              />
             )}
 
             {activeTab === 'coast' && (

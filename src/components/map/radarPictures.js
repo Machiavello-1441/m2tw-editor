@@ -10,6 +10,7 @@ import { getAllLayers } from '@/lib/mapLayerStore';
 import { buildPoliticalStyles } from '@/components/map/politicalMapPixels';
 import { parseDescrRegions, parseDescrSmFactions } from '@/components/map/stratParser';
 import { getCampaignExportDraft } from '@/components/export/campaignExportDraft';
+import { hexToRgb } from '@/components/map/wonders';
 
 const SETTINGS_KEY = 'm2tw_radar_settings';
 const SEA = [26, 48, 76];
@@ -55,7 +56,34 @@ export function radarSources() {
   };
 }
 
-export function buildRadarPixels(width, height, sources = radarSources()) {
+/** Stamp the wonders that are set to appear on this radar picture. */
+function paintWonders(out, width, height, wonders, slotId, sourceWidth, sourceHeight) {
+  const key = slotId === 'radar_map2' ? 'map2' : 'map1';
+  for (const wonder of wonders) {
+    const radar = wonder?.radar || {};
+    if (radar[key] === false) continue;
+    if (wonder?.x == null || wonder?.y == null) continue;
+    const [r, g, b] = hexToRgb(radar.color);
+    const size = Math.min(12, Math.max(1, Math.round(Number(radar.size) || 3)));
+    const centreX = Math.round(((Number(wonder.x) + 0.5) * width) / sourceWidth);
+    const centreY = Math.round(((sourceHeight - 1 - Number(wonder.y) + 0.5) * height) / sourceHeight);
+    const half = Math.floor(size / 2);
+    for (let dy = -half; dy <= size - half - 1; dy++) {
+      for (let dx = -half; dx <= size - half - 1; dx++) {
+        const px = centreX + dx;
+        const py = centreY + dy;
+        if (px < 0 || py < 0 || px >= width || py >= height) continue;
+        const target = (py * width + px) * 4;
+        out[target] = r;
+        out[target + 1] = g;
+        out[target + 2] = b;
+        out[target + 3] = 255;
+      }
+    }
+  }
+}
+
+export function buildRadarPixels(width, height, sources = radarSources(), wonders = [], slotId = 'radar_map1') {
   const out = new Uint8ClampedArray(width * height * 4);
   const { layer, regionsData, overlayItems, factionColors } = sources;
 
@@ -83,5 +111,7 @@ export function buildRadarPixels(width, height, sources = radarSources()) {
       out[target + 3] = 255;
     }
   }
+
+  paintWonders(out, width, height, wonders, slotId, sourceWidth, sourceHeight);
   return out;
 }

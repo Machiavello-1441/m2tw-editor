@@ -6,6 +6,7 @@ import { encodeHeightsExPng } from '@/components/map/heightsEx';
 import { writeLatestZipFile } from '@/components/export/zipFilePrecedence';
 import { getCampaignExportDraft, campaignDraftFile } from '@/components/export/campaignExportDraft';
 import { buildRadarPixels, getRadarSettings, radarSources } from '@/components/map/radarPictures';
+import { loadWonders } from '@/components/map/wonders';
 
 const files = [
   ['m2tw_campaign_strat', 'descr_strat.txt'], ['m2tw_regions_raw', 'descr_regions.txt'],
@@ -48,8 +49,9 @@ export async function addCurrentCampaignFilesToZip(modFolder) {
   const radar = getRadarSettings();
   if (radar.enabled) {
     const sources = radarSources();
+    const wonders = loadWonders();
     for (const slot of radar.slots) {
-      const pixels = buildRadarPixels(slot.width, slot.height, sources);
+      const pixels = buildRadarPixels(slot.width, slot.height, sources, wonders, slot.id);
       writeLatestZipFile(modFolder, paths.resolve(`${paths.directory}/${slot.id}.tga`), exportTGA(pixels, slot.width, slot.height));
     }
   }
