@@ -19,6 +19,7 @@ import BuildingRequirementValidation from '@/components/edb/BuildingRequirementV
 import TriggerValidationPanel from '../components/export/TriggerValidationPanel';
 import CampaignPackagePicker from '../components/export/CampaignPackagePicker';
 import DriveUploadCard from '../components/export/DriveUploadCard';
+import RadarPicturesCard from '../components/export/RadarPicturesCard';
 import { addSharedEditedFilesToZip } from '@/components/export/sharedEditedFilesExport';
 import { addCurrentCampaignFilesToZip } from '@/components/export/currentCampaignFilesExport';
 import { prepareCampaignExportDraft } from '@/components/export/campaignExportDraft';
@@ -375,6 +376,8 @@ export default function Export() {
               <CampaignPackagePicker selectedFiles={extraFiles} onChange={setExtraFiles} />
             </CardContent>
           </Card>
+
+          <RadarPicturesCard />
 
           <ValidationDashboard edbData={edbData} />
           <BuildingRequirementValidation edbData={edbData} />

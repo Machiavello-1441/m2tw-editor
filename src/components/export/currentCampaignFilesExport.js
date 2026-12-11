@@ -5,6 +5,7 @@ import { exportTGA } from '@/components/map/tgaExporter';
 import { encodeHeightsExPng } from '@/components/map/heightsEx';
 import { writeLatestZipFile } from '@/components/export/zipFilePrecedence';
 import { getCampaignExportDraft, campaignDraftFile } from '@/components/export/campaignExportDraft';
+import { buildRadarPixels, getRadarSettings, radarSources } from '@/components/map/radarPictures';
 
 const files = [
   ['m2tw_campaign_strat', 'descr_strat.txt'], ['m2tw_regions_raw', 'descr_regions.txt'],
@@ -40,6 +41,16 @@ export async function addCurrentCampaignFilesToZip(modFolder) {
     if (def.id === 'heights' && layer?.heightsEx) {
       const png = await encodeHeightsExPng(layer);
       if (png) writeLatestZipFile(modFolder, paths.resolve(`${paths.directory}/map_heights_ex.png`), png);
+    }
+  }
+
+  // Minimap art travels with the map files.
+  const radar = getRadarSettings();
+  if (radar.enabled) {
+    const sources = radarSources();
+    for (const slot of radar.slots) {
+      const pixels = buildRadarPixels(slot.width, slot.height, sources);
+      writeLatestZipFile(modFolder, paths.resolve(`${paths.directory}/${slot.id}.tga`), exportTGA(pixels, slot.width, slot.height));
     }
   }
 }
