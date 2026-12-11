@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import useCoastlinePreview from '@/components/map/useCoastlinePreview';
 import { encodeHeightsHgt, decodeHeightsHgt, colourAtHeight } from '@/components/map/coastlineSmoothing';
 import { downloadBlob } from '@/components/map/tgaExporter';
+import { heightsExPngBlob } from '@/components/map/coastlinePngExport';
 const EMPTY = [];
 const blank = () => ({ paths: [], operations: [], selected: null, history: [] });
 const neighbourhood = (path, index) => [-1, 0, 1].map(d => path.points[path.closed ? (index + d + path.points.length) % path.points.length : Math.max(0, Math.min(path.points.length - 1, index + d))]);
@@ -74,6 +75,7 @@ export default function useCoastlineSmoothing({ active, layer, campaignId, layer
     setStatus({ tone: 'done', text: `Applied ${result.stats.ramped} height changes${result.stats.pinned ? `; ${result.stats.pinned} protected tiles kept their side` : ''}. Toolbar Undo restores this edit.` });
   };
   const saveHgt = () => { const l = layersRef.current?.heights; if (l?.data) downloadBlob(encodeHeightsHgt(l, preview.terrain), 'map_heights.hgt'); };
+  const savePng = async () => { try { const blob = await heightsExPngBlob(layersRef.current?.heights); if (blob) downloadBlob(blob, 'map_heights_ex.png'); } catch (error) { setStatus({ tone: 'error', text: error.message }); } };
   const loadHgt = async file => {
     if (!file || !layer?.data) return;
     try {
@@ -90,6 +92,6 @@ export default function useCoastlineSmoothing({ active, layer, campaignId, layer
   return { ...preview, ...model, mode, setMode, brush, setBrush, drawing: active && drawing, setDrawing, status, heightOnly: !context.regions?.data,
     points: model.selected ? model.paths[model.selected.path]?.points || EMPTY : EMPTY,
     canUndo: Boolean(model.history.length), hasChanges: Boolean(model.operations.length),
-    beginEdit, endEdit: () => { gesture.current = null; }, selectPoint, insertPoint, movePoint, deletePoint, paintStroke, undoPoint, apply, saveHgt, loadHgt,
+    beginEdit, endEdit: () => { gesture.current = null; }, selectPoint, insertPoint, movePoint, deletePoint, paintStroke, undoPoint, apply, saveHgt, savePng, loadHgt,
     clear: () => { set({ ...blank(), paths: preview.paths }); gesture.current = null; setStatus(null); } };
 }
